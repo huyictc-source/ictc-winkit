@@ -198,11 +198,19 @@ export async function convertDocxFile(
 // ============================================================
 
 export interface OdtConfigOptions {
-  productId: 'ProPlus2024Volume' | 'ProPlus2021Volume' | 'O365ProPlusRetail';
+  productId:
+    | 'ProPlus2024Volume'
+    | 'ProPlus2021Volume'
+    | 'ProPlus2019Volume'
+    | 'ProPlus2016Volume'
+    | 'O365ProPlusRetail'
+    | 'VisioPro2021Volume'
+    | 'ProjectPro2021Volume';
   arch: '64' | '32';
   language: 'vi-VN' | 'en-US';
   apps: string[]; // Word, Excel, PowerPoint, Outlook, Access, Publisher, OneNote
   mode: 'install' | 'download';
+  detached?: boolean;
   targetDir?: string;
 }
 
@@ -224,11 +232,17 @@ export function generateOdtXml(opts: OdtConfigOptions): string {
   const channel =
     opts.productId === 'ProPlus2024Volume'
       ? 'PerpetualVL2024'
-      : opts.productId === 'ProPlus2021Volume'
+      : opts.productId === 'ProPlus2021Volume' ||
+        opts.productId === 'VisioPro2021Volume' ||
+        opts.productId === 'ProjectPro2021Volume'
       ? 'PerpetualVL2021'
+      : opts.productId === 'ProPlus2019Volume'
+      ? 'PerpetualVL2019'
       : 'Current';
 
-  const excluded = ALL_OFFICE_APPS.filter((a) => !opts.apps.includes(a));
+  const isStandalone =
+    opts.productId === 'VisioPro2021Volume' || opts.productId === 'ProjectPro2021Volume';
+  const excluded = isStandalone ? [] : ALL_OFFICE_APPS.filter((a) => !opts.apps.includes(a));
   const excludeLines = excluded.map((a) => `      <ExcludeApp ID="${a}" />`).join('\n');
 
   return `<Configuration>
@@ -239,7 +253,7 @@ ${excludeLines}
     </Product>
   </Add>
   <Updates Enabled="TRUE" />
-  <Display Level="Full" AcceptEULA="TRUE" />
+  <Display Level="${opts.detached ? 'None' : 'Full'}" AcceptEULA="TRUE" />
 </Configuration>
 `;
 }
@@ -288,6 +302,18 @@ export async function runOfficeOdt(
 
   const safeExe = setupExe.replace(/'/g, "''");
   const safeXml = xmlPath.replace(/'/g, "''");
+  if (opts.detached) {
+    await runPowerShellStream(
+      `Start-Process -FilePath '${safeExe}' -ArgumentList '${arg} "${safeXml}"' -WindowStyle Hidden`,
+      onLog
+    );
+    onLog('✓ Đã khởi chạy cài đặt Office ngầm độc lập! Bạn có thể đóng ứng dụng mà Office vẫn tiếp tục cài.', 'success');
+    return {
+      ok: true,
+      message: 'Office đang cài đặt ngầm độc lập trong nền Windows!',
+    };
+  }
+
   const { exitCode } = await runPowerShellStream(
     `Start-Process -FilePath '${safeExe}' -ArgumentList '${arg} "${safeXml}"' -Wait`,
     onLog

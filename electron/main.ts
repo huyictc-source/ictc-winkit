@@ -1,4 +1,17 @@
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  clipboard,
+  shell,
+  dialog,
+  Tray,
+  Menu,
+  nativeImage,
+  desktopCapturer,
+  screen,
+} from 'electron';
+import fs from 'fs';
 import path from 'path';
 import { checkIsAdmin, LogLevel } from './ps-runner';
 import { getSystemInfo } from './services/system-info';
@@ -19,6 +32,7 @@ import {
   connectLanPrinter,
   getPublicRepairTasks,
   listInstalledPrinters,
+  pingSingleHost,
   runRepairTask,
   scanLanDevices,
 } from './services/repair';
@@ -73,14 +87,109 @@ import {
   removeStartupItem,
 } from './services/sys-pro';
 import {
+  addStartupItem,
+  decryptEfsFolder,
+  getBatteryHealth,
+  listAllStartupItems,
+  listInstalledPrograms,
+  removeStartupItemAny,
+  runStartupCommandNow,
+  uninstallProgram,
+} from './services/system-admin';
+import {
+  addLanCredential,
+  fixCanonLbp2900,
+  getFirewallStatus,
+  getServerStatus,
+  listNetworkAdapters,
+  openFirewallPort,
+  resetFirewallDefaults,
+  setAdapterDhcp,
+  setAdapterStaticIp,
+  setFirewallProfile,
+  setRdpConfig,
+} from './services/network-server';
+import {
+  addSendToShortcut,
+  cancelScheduledShutdown,
+  controlWindowsService,
+  exportPowerLogsExcel,
+  getDesktopIconsState,
+  getPowerEventLogs,
+  listBcdEntries,
+  listSendToItems,
+  listWindowsServices,
+  openMsConfig,
+  readHostsEntries,
+  removeSendToShortcut,
+  resetHostsDefault,
+  saveHostsEntries,
+  schedulePowerAction,
+  setBcdTimeout,
+  setDesktopIcon,
+  syncDateTimeNtp,
+  toggleSafeBoot,
+} from './services/win-utils';
+import {
+  activateWindowsKey,
+  backupBrowsers,
+  listBrowserProfiles,
+  removeCrackTools,
+  restoreBrowsers,
+  scanCrackTools,
+} from './services/backup-license';
+import {
+  applyLaptopPowerConfig,
+  ExpertToggleId,
+  getSecurityExpertStatus,
+  hardenBrowserPolicy,
+  launchAdminTool,
+  setBlockPublicDangerousPorts,
+  setBlockWshScripts,
+  setContextMenuItemHidden,
+  setExpertToggle,
+  setSmbv1Disabled,
+} from './services/security-expert';
+import {
   checkForAppUpdates,
   getUpdateState,
   initAutoUpdater,
   installDownloadedUpdate,
 } from './services/updater';
-import { DnsPresetId, OdtConfigOptions, PresetId, UnattendOptions, VnCharset } from './shared-types';
+import {
+  BrowserProfileStatus,
+  DesktopIconsState,
+  DnsPresetId,
+  HostsEntry,
+  InstalledProgram,
+  LaptopPowerConfig,
+  OdtConfigOptions,
+  PowerEventLogEntry,
+  PresetId,
+  StartupItem,
+  TechProfileConfig,
+  UnattendOptions,
+  VnCharset,
+} from './shared-types';
 
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let minimizeToTray = true;
+
+// Single Instance Lock — đánh thức cửa sổ hiện có thay vì mở trùng lặp
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
 
 function emitLog(source: string, text: string, level: LogLevel = 'info') {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -93,10 +202,50 @@ function emitLog(source: string, text: string, level: LogLevel = 'info') {
   });
 }
 
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, '../build/icon.png');
+    const icon = fs.existsSync(iconPath)
+      ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
+      : nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên Windows');
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Hiện giao diện ICTC WinKit',
+        click: () => {
+          mainWindow?.show();
+          mainWindow?.focus();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Mở trang GitHub ICTC WinKit',
+        click: () => shell.openExternal('https://github.com/huyictc-source/ictc-winkit'),
+      },
+      { type: 'separator' },
+      {
+        label: 'Thoát hoàn toàn',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+    tray.setContextMenu(contextMenu);
+    tray.on('double-click', () => {
+      mainWindow?.show();
+      mainWindow?.focus();
+    });
+  } catch {
+    // Ignore tray errors in headless environments
+  }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 840,
+    width: 1340,
+    height: 850,
     minWidth: 1024,
     minHeight: 680,
     title: 'ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên All-in-One',
@@ -111,6 +260,13 @@ function createWindow() {
     },
   });
 
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && minimizeToTray && tray) {
+      e.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+
   const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
   if (!app.isPackaged) {
     mainWindow.loadURL(devUrl).catch(() => {
@@ -122,6 +278,55 @@ function createWindow() {
 }
 
 function registerIpcHandlers() {
+  // App Shell (Auto-Start, Zoom, Tray, Screen Capture, Save Text)
+  ipcMain.handle('app:getAutoStart', async () => {
+    const settings = app.getLoginItemSettings();
+    return settings.openAtLogin;
+  });
+  ipcMain.handle('app:setAutoStart', async (_e, enable: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: enable });
+    emitLog('Hệ Thống', `${enable ? 'Đã bật' : 'Đã tắt'} tự khởi động ICTC WinKit cùng Windows.`, 'info');
+    return app.getLoginItemSettings().openAtLogin;
+  });
+  ipcMain.handle('app:setZoom', async (_e, factor: number) => {
+    const clamped = Math.max(0.7, Math.min(1.2, factor));
+    mainWindow?.webContents.setZoomFactor(clamped);
+    return clamped;
+  });
+  ipcMain.handle('app:setMinimizeToTray', async (_e, enable: boolean) => {
+    minimizeToTray = enable;
+    return minimizeToTray;
+  });
+  ipcMain.handle('app:quit', async () => {
+    isQuitting = true;
+    app.quit();
+  });
+  ipcMain.handle('app:saveTextFile', async (_e, defaultName: string, content: string) => {
+    const res = await dialog.showSaveDialog({
+      title: 'Lưu báo cáo cấu hình',
+      defaultPath: defaultName,
+      filters: [{ name: 'Text File', extensions: ['txt'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, message: 'Đã hủy lưu.' };
+    fs.writeFileSync(res.filePath, content, 'utf8');
+    emitLog('Báo Cáo', `✓ Đã xuất tệp báo cáo: ${res.filePath}`, 'success');
+    return { ok: true, message: `Đã lưu tại ${res.filePath}` };
+  });
+  ipcMain.handle('utils:captureScreen', async () => {
+    const primary = screen.getPrimaryDisplay();
+    const { width, height } = primary.size;
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: Math.min(width, 1920), height: Math.min(height, 1080) },
+    });
+    if (!sources.length) return null;
+    const img = sources[0].thumbnail;
+    clipboard.writeImage(img);
+    emitLog('Screen Snip', '✓ Đã chụp màn hình và sao chép vào Clipboard!', 'success');
+    return img.toDataURL();
+  });
+
+  // System Info
   ipcMain.handle('system:getInfo', async () => getSystemInfo());
   ipcMain.handle('system:isAdmin', async () => checkIsAdmin());
   ipcMain.handle('system:copyText', async (_e, text: string) => {
@@ -166,8 +371,15 @@ function registerIpcHandlers() {
   ipcMain.handle('repair:scanLan', async () =>
     scanLanDevices((text, level) => emitLog('LAN Scan', text, level))
   );
+  ipcMain.handle('repair:pingHost', async (_e, ip: string) => pingSingleHost(ip));
   ipcMain.handle('repair:connectPrinter', async (_e, uncPath: string) =>
     connectLanPrinter(uncPath, (text, level) => emitLog('Máy In', text, level))
+  );
+  ipcMain.handle('repair:fixCanon2900', async () =>
+    fixCanonLbp2900((text, level) => emitLog('Canon LBP', text, level))
+  );
+  ipcMain.handle('repair:addCredential', async (_e, host: string, user: string, pass: string) =>
+    addLanCredential(host, user, pass, (text, level) => emitLog('Credential', text, level))
   );
 
   // Deep Cleaner & Disk Analyzer
@@ -198,8 +410,31 @@ function registerIpcHandlers() {
     });
     return res.canceled ? null : res.filePaths[0];
   });
+  ipcMain.handle('dialog:pickIso', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn file ISO Windows (.iso)',
+      filters: [{ name: 'ISO Image', extensions: ['iso'] }],
+      properties: ['openFile'],
+    });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:pickZip', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn file sao lưu trình duyệt (.zip)',
+      filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
+      properties: ['openFile'],
+    });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:pickAnyFile', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn tệp',
+      properties: ['openFile'],
+    });
+    return res.canceled ? null : res.filePaths[0];
+  });
 
-  // Phase 2: Office & Vietnamese Font Converter
+  // Office & Vietnamese Font Converter
   ipcMain.handle('office:convertText', async (_e, text: string, from: VnCharset, to: VnCharset) =>
     convertVietnameseText(text, from, to)
   );
@@ -227,7 +462,7 @@ function registerIpcHandlers() {
     createNd30WordTemplate(targetDir, (text, level) => emitLog('Chuẩn NĐ30', text, level))
   );
 
-  // Phase 2: Driver, BitLocker, SMART & Shortcut Virus
+  // Driver, BitLocker, EFS, SMART & Shortcut Virus
   ipcMain.handle('driver:backup', async (_e, destFolder: string) =>
     backupDrivers(destFolder, (text, level) => emitLog('Driver', text, level))
   );
@@ -238,29 +473,15 @@ function registerIpcHandlers() {
   ipcMain.handle('driver:disableBitLocker', async (_e, mountPoint: string) =>
     disableBitLocker(mountPoint, (text, level) => emitLog('BitLocker', text, level))
   );
+  ipcMain.handle('driver:decryptEfs', async (_e, folder: string) =>
+    decryptEfsFolder(folder, (text, level) => emitLog('EFS', text, level))
+  );
   ipcMain.handle('driver:smartHealth', async () => getSmartDiskHealth());
   ipcMain.handle('driver:cleanShortcut', async (_e, driveLetter: string) =>
     cleanShortcutVirus(driveLetter, (text, level) => emitLog('Diệt Shortcut', text, level))
   );
 
-  // Dialogs Phase 3
-  ipcMain.handle('dialog:pickIso', async () => {
-    const res = await dialog.showOpenDialog({
-      title: 'Chọn file ISO Windows (.iso)',
-      filters: [{ name: 'ISO Image', extensions: ['iso'] }],
-      properties: ['openFile'],
-    });
-    return res.canceled ? null : res.filePaths[0];
-  });
-  ipcMain.handle('dialog:pickAnyFile', async () => {
-    const res = await dialog.showOpenDialog({
-      title: 'Chọn tệp để chia sẻ qua QR LAN',
-      properties: ['openFile'],
-    });
-    return res.canceled ? null : res.filePaths[0];
-  });
-
-  // Phase 3: Windows Install, Unattend & USB Boot
+  // Windows Install, Unattend & USB Boot
   ipcMain.handle('install:previewUnattend', async (_e, opts: UnattendOptions) =>
     generateAutounattendXml(opts)
   );
@@ -278,7 +499,7 @@ function registerIpcHandlers() {
     openIsoFolder(driveLetter)
   );
 
-  // Phase 3: Phone Link (Scrcpy & QR LAN Share)
+  // Phone Link (Scrcpy & QR LAN Share)
   ipcMain.handle('phone:checkScrcpy', async () => checkScrcpyAvailable());
   ipcMain.handle('phone:adbDevices', async () => listAdbDevices());
   ipcMain.handle(
@@ -301,7 +522,7 @@ function registerIpcHandlers() {
   ipcMain.handle('phone:lanAddFile', async (_e, filePath: string) => addSharedFile(filePath));
   ipcMain.handle('phone:lanRemoveFile', async (_e, id: string) => removeSharedFile(id));
 
-  // OSS Pro Utilities (Wi-Fi, DNS, Bloatware, Startup)
+  // SysPro (Wi-Fi, DNS, Bloatware, Startup)
   ipcMain.handle('syspro:wifi', async () => getSavedWifiProfiles());
   ipcMain.handle('syspro:currentDns', async () => getCurrentDns());
   ipcMain.handle('syspro:applyDns', async (_e, preset: DnsPresetId) =>
@@ -316,6 +537,175 @@ function registerIpcHandlers() {
     removeStartupItem(name, scope, (text, level) => emitLog('Startup', text, level))
   );
 
+  // System Admin (5-location Startup, Uninstall Manager, Battery)
+  ipcMain.handle('sysadmin:listAllStartup', async () => listAllStartupItems());
+  ipcMain.handle('sysadmin:addStartup', async (_e, name: string, command: string, scope: 'User' | 'Machine') =>
+    addStartupItem(name, command, scope, (text, level) => emitLog('Startup', text, level))
+  );
+  ipcMain.handle(
+    'sysadmin:removeStartupAny',
+    async (_e, name: string, scope: StartupItem['scope'], command: string) =>
+      removeStartupItemAny(name, scope, command, (text, level) => emitLog('Startup', text, level))
+  );
+  ipcMain.handle('sysadmin:runStartupNow', async (_e, command: string) =>
+    runStartupCommandNow(command, (text, level) => emitLog('Startup', text, level))
+  );
+  ipcMain.handle('sysadmin:listPrograms', async () => listInstalledPrograms());
+  ipcMain.handle('sysadmin:uninstallProgram', async (_e, program: InstalledProgram, silent: boolean) =>
+    uninstallProgram(program, silent, (text, level) => emitLog('Uninstall', text, level))
+  );
+  ipcMain.handle('sysadmin:batteryHealth', async () => getBatteryHealth());
+
+  // Network Manager, Firewall & Server Tools
+  ipcMain.handle('net:listAdapters', async () => listNetworkAdapters());
+  ipcMain.handle('net:setDhcp', async (_e, adapterName: string) =>
+    setAdapterDhcp(adapterName, (text, level) => emitLog('IP Manager', text, level))
+  );
+  ipcMain.handle(
+    'net:setStaticIp',
+    async (
+      _e,
+      opts: { adapterName: string; ip: string; subnetMask: string; gateway: string; dns1?: string; dns2?: string }
+    ) => setAdapterStaticIp(opts, (text, level) => emitLog('IP Manager', text, level))
+  );
+  ipcMain.handle('net:firewallStatus', async () => getFirewallStatus());
+  ipcMain.handle('net:setFirewall', async (_e, profile: 'Domain' | 'Private' | 'Public', enabled: boolean) =>
+    setFirewallProfile(profile, enabled, (text, level) => emitLog('Firewall', text, level))
+  );
+  ipcMain.handle('net:openPort', async (_e, port: number, protocol: 'TCP' | 'UDP', ruleName: string) =>
+    openFirewallPort(port, protocol, ruleName, (text, level) => emitLog('Firewall', text, level))
+  );
+  ipcMain.handle('net:resetFirewall', async () =>
+    resetFirewallDefaults((text, level) => emitLog('Firewall', text, level))
+  );
+  ipcMain.handle('net:serverStatus', async () => getServerStatus());
+  ipcMain.handle('net:setRdp', async (_e, enableRdp: boolean, enableNla: boolean) =>
+    setRdpConfig(enableRdp, enableNla, (text, level) => emitLog('Server Tools', text, level))
+  );
+
+  // Windows Utilities (Auto Shutdown, Hosts, SendTo, Desktop Icons, NTP, BCD, Services)
+  ipcMain.handle(
+    'utils:schedulePower',
+    async (_e, action: 'shutdown' | 'restart' | 'sleep' | 'hibernate', delaySeconds: number) =>
+      schedulePowerAction(action, delaySeconds, (text, level) => emitLog('Auto Shutdown', text, level))
+  );
+  ipcMain.handle('utils:cancelShutdown', async () =>
+    cancelScheduledShutdown((text, level) => emitLog('Auto Shutdown', text, level))
+  );
+  ipcMain.handle('utils:powerEventLogs', async () => getPowerEventLogs(50));
+  ipcMain.handle(
+    'utils:exportPowerExcel',
+    async (_e, entries: PowerEventLogEntry[], destFolder: string, techName: string) =>
+      exportPowerLogsExcel(entries, destFolder, techName, (text, level) => emitLog('Excel', text, level))
+  );
+  ipcMain.handle('utils:readHosts', async () => readHostsEntries());
+  ipcMain.handle('utils:saveHosts', async (_e, entries: HostsEntry[]) =>
+    saveHostsEntries(entries, (text, level) => emitLog('Hosts', text, level))
+  );
+  ipcMain.handle('utils:resetHosts', async () =>
+    resetHostsDefault((text, level) => emitLog('Hosts', text, level))
+  );
+  ipcMain.handle('utils:listSendTo', async () => listSendToItems());
+  ipcMain.handle('utils:addSendTo', async (_e, name: string, targetPath: string) =>
+    addSendToShortcut(name, targetPath, (text, level) => emitLog('SendTo', text, level))
+  );
+  ipcMain.handle('utils:removeSendTo', async (_e, filePath: string) =>
+    removeSendToShortcut(filePath, (text, level) => emitLog('SendTo', text, level))
+  );
+  ipcMain.handle('utils:getDesktopIcons', async () => getDesktopIconsState());
+  ipcMain.handle('utils:setDesktopIcon', async (_e, key: keyof DesktopIconsState, show: boolean) =>
+    setDesktopIcon(key, show, (text, level) => emitLog('Desktop Icon', text, level))
+  );
+  ipcMain.handle('utils:syncNtp', async (_e, ntpServer: string, setVietnamTz: boolean) =>
+    syncDateTimeNtp(ntpServer, setVietnamTz, (text, level) => emitLog('NTP Time', text, level))
+  );
+  ipcMain.handle('utils:listBcd', async () => listBcdEntries());
+  ipcMain.handle('utils:setBcdTimeout', async (_e, seconds: number) =>
+    setBcdTimeout(seconds, (text, level) => emitLog('Boot BCD', text, level))
+  );
+  ipcMain.handle('utils:toggleSafeBoot', async (_e, enable: boolean) =>
+    toggleSafeBoot(enable, (text, level) => emitLog('Boot BCD', text, level))
+  );
+  ipcMain.handle('utils:openMsConfig', async () => openMsConfig());
+  ipcMain.handle('utils:listServices', async () => listWindowsServices());
+  ipcMain.handle(
+    'utils:controlService',
+    async (_e, name: string, action: 'start' | 'stop' | 'restart' | 'Automatic' | 'Manual' | 'Disabled') =>
+      controlWindowsService(name, action, (text, level) => emitLog('Services', text, level))
+  );
+
+  // Browser Backup & License/Crack Scanner
+  ipcMain.handle('backup:listBrowsers', async () => listBrowserProfiles());
+  ipcMain.handle(
+    'backup:backupBrowsers',
+    async (
+      _e,
+      browserIds: BrowserProfileStatus['id'][],
+      items: { bookmarks: boolean; history: boolean; passwords: boolean },
+      destFolder: string
+    ) => backupBrowsers(browserIds, items, destFolder, (text, level) => emitLog('Browser Backup', text, level))
+  );
+  ipcMain.handle('backup:restoreBrowsers', async (_e, zipPath: string) =>
+    restoreBrowsers(zipPath, (text, level) => emitLog('Browser Restore', text, level))
+  );
+  ipcMain.handle('license:activateKey', async (_e, productKey: string) =>
+    activateWindowsKey(productKey, (text, level) => emitLog('Bản Quyền', text, level))
+  );
+  ipcMain.handle('license:scanCrack', async () => scanCrackTools());
+  ipcMain.handle('license:removeCrack', async () =>
+    removeCrackTools((text, level) => emitLog('Gỡ Crack', text, level))
+  );
+
+  // Security Hardening, Expert KTV, Context Menu, Laptop Power & Tech Profile JSON
+  ipcMain.handle('sec:status', async () => getSecurityExpertStatus());
+  ipcMain.handle('sec:smbv1', async (_e, disable: boolean) =>
+    setSmbv1Disabled(disable, (text, level) => emitLog('Bảo Mật', text, level))
+  );
+  ipcMain.handle('sec:wsh', async (_e, block: boolean) =>
+    setBlockWshScripts(block, (text, level) => emitLog('Bảo Mật', text, level))
+  );
+  ipcMain.handle('sec:publicPorts', async (_e, block: boolean) =>
+    setBlockPublicDangerousPorts(block, (text, level) => emitLog('Bảo Mật', text, level))
+  );
+  ipcMain.handle('sec:hardenBrowser', async (_e, browser: 'edge' | 'chrome' | 'firefox', enable: boolean) =>
+    hardenBrowserPolicy(browser, enable, (text, level) => emitLog('Browser Hardening', text, level))
+  );
+  ipcMain.handle('sec:expertToggle', async (_e, id: ExpertToggleId, enable: boolean) =>
+    setExpertToggle(id, enable, (text, level) => emitLog('Chuyên Gia', text, level))
+  );
+  ipcMain.handle('sec:launchTool', async (_e, toolKey: string) => launchAdminTool(toolKey));
+  ipcMain.handle('sec:contextMenu', async (_e, itemId: string, hide: boolean) =>
+    setContextMenuItemHidden(itemId, hide, (text, level) => emitLog('Context Menu', text, level))
+  );
+  ipcMain.handle('sec:laptopPower', async (_e, cfg: LaptopPowerConfig) =>
+    applyLaptopPowerConfig(cfg, (text, level) => emitLog('Laptop Power', text, level))
+  );
+  ipcMain.handle('profile:exportJson', async (_e, profile: TechProfileConfig) => {
+    const res = await dialog.showSaveDialog({
+      title: 'Lưu Hồ Sơ Cấu Hình KTV (.json)',
+      defaultPath: `WinKit_Profile_${profile.name.replace(/[^a-zA-Z0-9_-]/g, '_') || 'KTV'}.json`,
+      filters: [{ name: 'JSON Profile', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, message: 'Đã hủy lưu.' };
+    fs.writeFileSync(res.filePath, JSON.stringify(profile, null, 2), 'utf8');
+    emitLog('Profile', `✓ Đã xuất hồ sơ KTV: ${res.filePath}`, 'success');
+    return { ok: true, message: `Đã xuất hồ sơ tại ${path.basename(res.filePath)}.` };
+  });
+  ipcMain.handle('profile:importJson', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn Hồ Sơ Cấu Hình KTV (.json)',
+      filters: [{ name: 'JSON Profile', extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    try {
+      const raw = fs.readFileSync(res.filePaths[0], 'utf8');
+      return JSON.parse(raw) as TechProfileConfig;
+    } catch {
+      return null;
+    }
+  });
+
   // Auto-Updater
   ipcMain.handle('updater:info', async () => getUpdateState());
   ipcMain.handle('updater:check', async () => checkForAppUpdates(() => mainWindow, emitLog));
@@ -324,6 +714,7 @@ function registerIpcHandlers() {
 
 app.whenReady().then(() => {
   registerIpcHandlers();
+  createTray();
   createWindow();
   initAutoUpdater(() => mainWindow, emitLog);
 
@@ -332,6 +723,10 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && isQuitting) app.quit();
 });

@@ -4,29 +4,56 @@ import type {
   AdbDeviceInfo,
   AppCatalogItem,
   AppxItem,
+  BatteryHealthInfo,
+  BcdEntry,
   BitLockerVolumeInfo,
+  BrowserProfileStatus,
   CleanupCategory,
+  CrackScanItem,
+  DesktopIconsState,
   DiskAnalyzerItem,
   DnsPresetId,
+  FirewallProfileStatus,
+  HostsEntry,
+  InstalledProgram,
   LanHost,
   LanShareStatus,
+  LaptopPowerConfig,
   LogMessage,
+  NetworkAdapterInfo,
   OdtConfigOptions,
+  PowerEventLogEntry,
   PresetId,
   PrinterInfo,
   RepairTaskInfo,
+  SecurityExpertStatus,
+  SendToItem,
+  ServerStatusInfo,
   SmartDiskInfo,
   StartupItem,
   SystemInfo,
+  TechProfileConfig,
   TweakItem,
   UnattendOptions,
   UsbDriveInfo,
   VnCharset,
   WifiProfileInfo,
   WimEditionInfo,
+  WindowsServiceInfo,
 } from './shared-types';
 
 const api = {
+  app: {
+    getAutoStart: (): Promise<boolean> => ipcRenderer.invoke('app:getAutoStart'),
+    setAutoStart: (enable: boolean): Promise<boolean> => ipcRenderer.invoke('app:setAutoStart', enable),
+    setZoom: (factor: number): Promise<number> => ipcRenderer.invoke('app:setZoom', factor),
+    setMinimizeToTray: (enable: boolean): Promise<boolean> =>
+      ipcRenderer.invoke('app:setMinimizeToTray', enable),
+    quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),
+    saveTextFile: (defaultName: string, content: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('app:saveTextFile', defaultName, content),
+    captureScreen: (): Promise<string | null> => ipcRenderer.invoke('utils:captureScreen'),
+  },
   system: {
     getInfo: (): Promise<SystemInfo> => ipcRenderer.invoke('system:getInfo'),
     isAdmin: (): Promise<boolean> => ipcRenderer.invoke('system:isAdmin'),
@@ -55,8 +82,13 @@ const api = {
     runTask: (taskId: string): Promise<ActionResult> => ipcRenderer.invoke('repair:run', taskId),
     listPrinters: (): Promise<PrinterInfo[]> => ipcRenderer.invoke('repair:printers'),
     scanLan: (): Promise<LanHost[]> => ipcRenderer.invoke('repair:scanLan'),
+    pingHost: (ip: string): Promise<{ ok: boolean; latencyMs: number; message: string }> =>
+      ipcRenderer.invoke('repair:pingHost', ip),
     connectPrinter: (uncPath: string): Promise<ActionResult> =>
       ipcRenderer.invoke('repair:connectPrinter', uncPath),
+    fixCanon2900: (): Promise<ActionResult> => ipcRenderer.invoke('repair:fixCanon2900'),
+    addCredential: (host: string, user: string, pass: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('repair:addCredential', host, user, pass),
   },
   cleaner: {
     scan: (): Promise<CleanupCategory[]> => ipcRenderer.invoke('cleaner:scan'),
@@ -71,6 +103,7 @@ const api = {
       ipcRenderer.invoke('dialog:pickFolder', title),
     pickDocx: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickDocx'),
     pickIso: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickIso'),
+    pickZip: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickZip'),
     pickAnyFile: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickAnyFile'),
   },
   office: {
@@ -100,6 +133,8 @@ const api = {
       ipcRenderer.invoke('driver:listBitLocker'),
     disableBitLocker: (mountPoint: string): Promise<ActionResult> =>
       ipcRenderer.invoke('driver:disableBitLocker', mountPoint),
+    decryptEfs: (folder: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('driver:decryptEfs', folder),
     getSmartHealth: (): Promise<SmartDiskInfo[]> => ipcRenderer.invoke('driver:smartHealth'),
     cleanShortcut: (driveLetter: string): Promise<ActionResult> =>
       ipcRenderer.invoke('driver:cleanShortcut', driveLetter),
@@ -154,6 +189,122 @@ const api = {
     listStartup: (): Promise<StartupItem[]> => ipcRenderer.invoke('syspro:listStartup'),
     removeStartup: (name: string, scope: 'User' | 'Machine'): Promise<ActionResult> =>
       ipcRenderer.invoke('syspro:removeStartup', name, scope),
+  },
+  sysadmin: {
+    listAllStartup: (): Promise<StartupItem[]> => ipcRenderer.invoke('sysadmin:listAllStartup'),
+    addStartup: (name: string, command: string, scope: 'User' | 'Machine'): Promise<ActionResult> =>
+      ipcRenderer.invoke('sysadmin:addStartup', name, command, scope),
+    removeStartupAny: (name: string, scope: StartupItem['scope'], command: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('sysadmin:removeStartupAny', name, scope, command),
+    runStartupNow: (command: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('sysadmin:runStartupNow', command),
+    listPrograms: (): Promise<InstalledProgram[]> => ipcRenderer.invoke('sysadmin:listPrograms'),
+    uninstallProgram: (program: InstalledProgram, silent: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sysadmin:uninstallProgram', program, silent),
+    getBatteryHealth: (): Promise<BatteryHealthInfo> => ipcRenderer.invoke('sysadmin:batteryHealth'),
+  },
+  net: {
+    listAdapters: (): Promise<NetworkAdapterInfo[]> => ipcRenderer.invoke('net:listAdapters'),
+    setDhcp: (adapterName: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('net:setDhcp', adapterName),
+    setStaticIp: (opts: {
+      adapterName: string;
+      ip: string;
+      subnetMask: string;
+      gateway: string;
+      dns1?: string;
+      dns2?: string;
+    }): Promise<ActionResult> => ipcRenderer.invoke('net:setStaticIp', opts),
+    getFirewallStatus: (): Promise<FirewallProfileStatus[]> =>
+      ipcRenderer.invoke('net:firewallStatus'),
+    setFirewall: (profile: 'Domain' | 'Private' | 'Public', enabled: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('net:setFirewall', profile, enabled),
+    openPort: (port: number, protocol: 'TCP' | 'UDP', ruleName: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('net:openPort', port, protocol, ruleName),
+    resetFirewall: (): Promise<ActionResult> => ipcRenderer.invoke('net:resetFirewall'),
+    getServerStatus: (): Promise<ServerStatusInfo> => ipcRenderer.invoke('net:serverStatus'),
+    setRdp: (enableRdp: boolean, enableNla: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('net:setRdp', enableRdp, enableNla),
+  },
+  utils: {
+    schedulePower: (
+      action: 'shutdown' | 'restart' | 'sleep' | 'hibernate',
+      delaySeconds: number
+    ): Promise<ActionResult> => ipcRenderer.invoke('utils:schedulePower', action, delaySeconds),
+    cancelShutdown: (): Promise<ActionResult> => ipcRenderer.invoke('utils:cancelShutdown'),
+    getPowerEventLogs: (): Promise<PowerEventLogEntry[]> => ipcRenderer.invoke('utils:powerEventLogs'),
+    exportPowerExcel: (
+      entries: PowerEventLogEntry[],
+      destFolder: string,
+      techName: string
+    ): Promise<ActionResult & { filePath?: string }> =>
+      ipcRenderer.invoke('utils:exportPowerExcel', entries, destFolder, techName),
+    readHosts: (): Promise<HostsEntry[]> => ipcRenderer.invoke('utils:readHosts'),
+    saveHosts: (entries: HostsEntry[]): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:saveHosts', entries),
+    resetHosts: (): Promise<ActionResult> => ipcRenderer.invoke('utils:resetHosts'),
+    listSendTo: (): Promise<SendToItem[]> => ipcRenderer.invoke('utils:listSendTo'),
+    addSendTo: (name: string, targetPath: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:addSendTo', name, targetPath),
+    removeSendTo: (filePath: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:removeSendTo', filePath),
+    getDesktopIcons: (): Promise<DesktopIconsState> => ipcRenderer.invoke('utils:getDesktopIcons'),
+    setDesktopIcon: (key: keyof DesktopIconsState, show: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:setDesktopIcon', key, show),
+    syncNtp: (ntpServer: string, setVietnamTz: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:syncNtp', ntpServer, setVietnamTz),
+    listBcd: (): Promise<{ timeout: number; entries: BcdEntry[] }> =>
+      ipcRenderer.invoke('utils:listBcd'),
+    setBcdTimeout: (seconds: number): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:setBcdTimeout', seconds),
+    toggleSafeBoot: (enable: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('utils:toggleSafeBoot', enable),
+    openMsConfig: (): Promise<void> => ipcRenderer.invoke('utils:openMsConfig'),
+    listServices: (): Promise<WindowsServiceInfo[]> => ipcRenderer.invoke('utils:listServices'),
+    controlService: (
+      name: string,
+      action: 'start' | 'stop' | 'restart' | 'Automatic' | 'Manual' | 'Disabled'
+    ): Promise<ActionResult> => ipcRenderer.invoke('utils:controlService', name, action),
+  },
+  backup: {
+    listBrowsers: (): Promise<BrowserProfileStatus[]> => ipcRenderer.invoke('backup:listBrowsers'),
+    backupBrowsers: (
+      browserIds: BrowserProfileStatus['id'][],
+      items: { bookmarks: boolean; history: boolean; passwords: boolean },
+      destFolder: string
+    ): Promise<ActionResult & { zipPath?: string }> =>
+      ipcRenderer.invoke('backup:backupBrowsers', browserIds, items, destFolder),
+    restoreBrowsers: (zipPath: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('backup:restoreBrowsers', zipPath),
+    activateKey: (productKey: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('license:activateKey', productKey),
+    scanCrack: (): Promise<CrackScanItem[]> => ipcRenderer.invoke('license:scanCrack'),
+    removeCrack: (): Promise<ActionResult> => ipcRenderer.invoke('license:removeCrack'),
+  },
+  sec: {
+    getStatus: (): Promise<SecurityExpertStatus> => ipcRenderer.invoke('sec:status'),
+    setSmbv1Disabled: (disable: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:smbv1', disable),
+    setBlockWsh: (block: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:wsh', block),
+    setBlockPublicPorts: (block: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:publicPorts', block),
+    hardenBrowser: (browser: 'edge' | 'chrome' | 'firefox', enable: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:hardenBrowser', browser, enable),
+    setExpertToggle: (
+      id: 'uac' | 'smartscreen' | 'sysmain' | 'wsearch' | 'devmode' | 'testsigning',
+      enable: boolean
+    ): Promise<ActionResult> => ipcRenderer.invoke('sec:expertToggle', id, enable),
+    launchTool: (toolKey: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:launchTool', toolKey),
+    setContextMenuHidden: (itemId: string, hide: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:contextMenu', itemId, hide),
+    applyLaptopPower: (cfg: LaptopPowerConfig): Promise<ActionResult> =>
+      ipcRenderer.invoke('sec:laptopPower', cfg),
+    exportProfileJson: (profile: TechProfileConfig): Promise<ActionResult> =>
+      ipcRenderer.invoke('profile:exportJson', profile),
+    importProfileJson: (): Promise<TechProfileConfig | null> =>
+      ipcRenderer.invoke('profile:importJson'),
   },
   updater: {
     getInfo: (): Promise<{

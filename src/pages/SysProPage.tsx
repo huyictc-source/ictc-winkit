@@ -153,7 +153,11 @@ export const SysProPage: React.FC<SysProPageProps> = ({ onOpenLog }) => {
     setBusy(true);
     onOpenLog();
     try {
-      const res = await window.winkit.syspro.removeStartup(item.name, item.scope);
+      const res = await window.winkit.sysadmin.removeStartupAny(
+        item.name,
+        item.scope,
+        item.command
+      );
       setStatusMsg(res.message);
       await loadStartup();
     } finally {

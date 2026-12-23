@@ -18,6 +18,26 @@ $ramFreeGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
 $ramUsedGB = [math]::Round($ramTotalGB - $ramFreeGB, 1)
 $ramUsedPercent = if ($ramTotalGB -gt 0) { [math]::Round(($ramUsedGB / $ramTotalGB) * 100) } else { 0 }
 
+$memModules = @(Get-CimInstance Win32_PhysicalMemory)
+$memArray = Get-CimInstance Win32_PhysicalMemoryArray | Select-Object -First 1
+$ramSpeedMHz = if ($memModules.Count -gt 0 -and $memModules[0].Speed) { [int]$memModules[0].Speed } else { 0 }
+$smbiosType = if ($memModules.Count -gt 0) { [int]$memModules[0].SMBIOSMemoryType } else { 0 }
+$ramType = switch ($smbiosType) {
+  24 { 'DDR3' }
+  26 { 'DDR4' }
+  34 { 'DDR5' }
+  default { if ($ramSpeedMHz -ge 4000) { 'DDR5' } elseif ($ramSpeedMHz -ge 2000) { 'DDR4' } elseif ($ramSpeedMHz -gt 0) { 'DDR3' } else { 'RAM' } }
+}
+$ramSlotsUsed = $memModules.Count
+$ramSlotsTotal = if ($memArray -and $memArray.MemoryDevices) { [int]$memArray.MemoryDevices } else { $ramSlotsUsed }
+
+$installDate = if ($os.InstallDate) { $os.InstallDate.ToString('dd/MM/yyyy') } else { 'N/A' }
+$uptimeSpan = if ($os.LastBootUpTime) { (Get-Date) - $os.LastBootUpTime } else { [TimeSpan]::Zero }
+$uptimeText = "$($uptimeSpan.Days)d $($uptimeSpan.Hours)h $($uptimeSpan.Minutes)m"
+$biosDate = if ($bios -and $bios.ReleaseDate) { $bios.ReleaseDate.ToString('dd/MM/yyyy') } else { 'N/A' }
+$gpuVramGB = if ($gpu -and $gpu.AdapterRAM) { [math]::Round([double]$gpu.AdapterRAM / 1GB, 1) } else { 0 }
+$gpuDriverVersion = if ($gpu -and $gpu.DriverVersion) { [string]$gpu.DriverVersion } else { 'N/A' }
+
 $bootMode = 'Unknown'
 try {
   $fwType = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control' -Name PEFirmwareType -ErrorAction Stop).PEFirmwareType
@@ -61,6 +81,8 @@ if (-not $netCfg) {
 $netName = if ($netCfg) { [string]$netCfg.InterfaceDescription } else { 'Chưa kết nối' }
 $ipAddr = if ($netCfg -and $netCfg.IPv4Address) { [string]($netCfg.IPv4Address | Select-Object -First 1).IPAddress } else { 'Không có IP' }
 $macAddr = if ($netCfg -and $netCfg.NetAdapter) { [string]$netCfg.NetAdapter.MacAddress } else { 'N/A' }
+$gateway = if ($netCfg -and $netCfg.IPv4DefaultGateway) { [string]($netCfg.IPv4DefaultGateway | Select-Object -First 1).NextHop } else { 'N/A' }
+$dnsServers = if ($netCfg) { @((Get-DnsClientServerAddress -InterfaceIndex $netCfg.InterfaceIndex -AddressFamily IPv4).ServerAddresses) } else { @() }
 
 $vols = @()
 Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
@@ -83,23 +105,35 @@ $result = [PSCustomObject]@{
   isAdmin = [bool]$isAdmin
   computerName = [string]$env:COMPUTERNAME
   userName = [string]$env:USERNAME
+  manufacturer = if ($cs) { ([string]$cs.Manufacturer).Trim() } else { 'Unknown' }
+  model = if ($cs) { ([string]$cs.Model).Trim() } else { 'Unknown' }
   osName = ([string]$os.Caption).Trim()
   osVersion = [string]$os.Version
   osBuild = [string]$os.BuildNumber
   architecture = [string]$os.OSArchitecture
+  installDate = $installDate
+  uptimeText = $uptimeText
   cpuName = ([string]$cpu.Name).Trim()
   cpuCores = [int]$cpu.NumberOfCores
   cpuThreads = [int]$cpu.NumberOfLogicalProcessors
+  cpuMaxClockMHz = if ($cpu.MaxClockSpeed) { [int]$cpu.MaxClockSpeed } else { 0 }
   cpuLoadPercent = [int]($cpu.LoadPercentage)
   ramTotalGB = $ramTotalGB
   ramUsedGB = $ramUsedGB
   ramFreeGB = $ramFreeGB
   ramUsedPercent = $ramUsedPercent
+  ramSpeedMHz = $ramSpeedMHz
+  ramType = $ramType
+  ramSlotsUsed = $ramSlotsUsed
+  ramSlotsTotal = $ramSlotsTotal
   gpuName = if ($gpu) { ([string]$gpu.Name).Trim() } else { 'Unknown GPU' }
+  gpuVramGB = $gpuVramGB
+  gpuDriverVersion = $gpuDriverVersion
   boardManufacturer = if ($board) { ([string]$board.Manufacturer).Trim() } else { 'Unknown' }
   boardProduct = if ($board) { ([string]$board.Product).Trim() } else { 'Unknown' }
   boardSerial = if ($bios -and $bios.SerialNumber) { ([string]$bios.SerialNumber).Trim() } else { 'N/A' }
   biosVersion = if ($bios) { ([string]$bios.SMBIOSBIOSVersion).Trim() } else { 'N/A' }
+  biosDate = $biosDate
   bootMode = $bootMode
   partitionStyle = $partStyle
   tpmStatus = $tpmStatus
@@ -107,6 +141,8 @@ $result = [PSCustomObject]@{
   networkAdapter = $netName
   ipAddress = $ipAddr
   macAddress = $macAddr
+  gateway = $gateway
+  dnsServers = $dnsServers
   volumes = $vols
 }
 

@@ -227,6 +227,87 @@ export const TWEAKS_LIST: TweakDefinition[] = [
     `,
   },
   {
+    id: 'ultimate-performance-power',
+    name: 'Kích hoạt Ultimate Performance Power Plan',
+    description: 'Mở khóa gói năng lượng hiệu năng tối đa ẩn của Windows giúp CPU & phần cứng chạy 100% công suất.',
+    category: 'performance',
+    presets: ['gaming'],
+    requiresAdmin: true,
+    risk: 'safe',
+    applyScript: `
+      $out = powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61
+      if ($out -match '([0-9a-fA-F-]{36})') {
+        powercfg /setactive $Matches[1]
+        Write-Output "Đã kích hoạt Ultimate Performance ($($Matches[1]))."
+      } else {
+        powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61
+        Write-Output "Đã kích hoạt Ultimate Performance."
+      }
+    `,
+    revertScript: `
+      powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
+      Write-Output 'Đã chuyển về gói nguồn Balanced mặc định.'
+    `,
+  },
+  {
+    id: 'disable-hibernate',
+    name: 'Tắt chế độ Ngủ đông (Hibernate) — Giải phóng ổ C',
+    description: 'Xóa tệp hiberfil.sys giúp giải phóng ngay 4GB–16GB dung lượng ổ C khi không dùng Hibernate.',
+    category: 'performance',
+    presets: ['office', 'gaming'],
+    requiresAdmin: true,
+    risk: 'safe',
+    applyScript: `
+      powercfg -h off
+      Write-Output 'Đã tắt Hibernate và xóa tệp hiberfil.sys.'
+    `,
+    revertScript: `
+      powercfg -h on
+      Write-Output 'Đã bật lại chế độ Hibernate.'
+    `,
+  },
+  {
+    id: 'low-end-visual-effects',
+    name: 'Tối ưu giao diện cho máy yếu (Tắt mờ & hoạt ảnh)',
+    description: 'Tắt hiệu ứng trong suốt (Transparency) và hoạt ảnh cửa sổ giúp máy cấu hình thấp phản hồi nhanh hơn.',
+    category: 'ui',
+    presets: ['office'],
+    requiresAdmin: false,
+    risk: 'safe',
+    applyScript: `
+      Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Type DWord -Value 0 -ErrorAction SilentlyContinue
+      Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop\\WindowMetrics' -Name 'MinAnimate' -Value '0' -ErrorAction SilentlyContinue
+      Write-Output 'Đã tắt hiệu ứng trong suốt và hoạt ảnh cửa sổ.'
+    `,
+    revertScript: `
+      Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name 'EnableTransparency' -Type DWord -Value 1 -ErrorAction SilentlyContinue
+      Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop\\WindowMetrics' -Name 'MinAnimate' -Value '1' -ErrorAction SilentlyContinue
+      Write-Output 'Đã khôi phục hiệu ứng giao diện mặc định.'
+    `,
+  },
+  {
+    id: 'disable-windows-update',
+    name: 'Tắt Windows Update Tự Động (Tránh lỗi máy in / chậm máy)',
+    description: 'Vô hiệu hóa dịch vụ wuauserv và chặn Windows tự động tải bản cập nhật nền.',
+    category: 'services',
+    presets: [],
+    requiresAdmin: true,
+    risk: 'moderate',
+    applyScript: `
+      Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
+      Set-Service -Name wuauserv -StartupType Disabled -ErrorAction SilentlyContinue
+      New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -Force | Out-Null
+      Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -Name 'NoAutoUpdate' -Type DWord -Value 1
+      Write-Output 'Đã tắt dịch vụ Windows Update tự động.'
+    `,
+    revertScript: `
+      Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU' -Name 'NoAutoUpdate' -ErrorAction SilentlyContinue
+      Set-Service -Name wuauserv -StartupType Manual -ErrorAction SilentlyContinue
+      Start-Service -Name wuauserv -ErrorAction SilentlyContinue
+      Write-Output 'Đã bật lại Windows Update mặc định.'
+    `,
+  },
+  {
     id: 'disable-background-uwp',
     name: 'Tắt ứng dụng Store chạy ngầm không cần thiết',
     description: 'Giảm tiêu thụ RAM và CPU nền trên các máy cấu hình trung bình/yếu.',

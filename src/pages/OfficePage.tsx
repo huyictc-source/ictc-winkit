@@ -43,6 +43,7 @@ export const OfficePage: React.FC<OfficePageProps> = ({ onOpenLog }) => {
     useState<OdtConfigOptions['productId']>('ProPlus2024Volume');
   const [arch, setArch] = useState<'64' | '32'>('64');
   const [language, setLanguage] = useState<'vi-VN' | 'en-US'>('vi-VN');
+  const [detachedInstall, setDetachedInstall] = useState(false);
   const [selectedApps, setSelectedApps] = useState<string[]>([
     'Word',
     'Excel',
@@ -105,6 +106,7 @@ export const OfficePage: React.FC<OfficePageProps> = ({ onOpenLog }) => {
         language,
         apps: selectedApps,
         mode,
+        detached: detachedInstall,
         targetDir,
       });
       setStatusMsg(res.message);
@@ -307,9 +309,13 @@ export const OfficePage: React.FC<OfficePageProps> = ({ onOpenLog }) => {
                 onChange={(e) => setProductId(e.target.value as OdtConfigOptions['productId'])}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
               >
+                <option value="O365ProPlusRetail">Microsoft 365 Apps for Enterprise</option>
                 <option value="ProPlus2024Volume">Office LTSC 2024 Professional Plus</option>
                 <option value="ProPlus2021Volume">Office LTSC 2021 Professional Plus</option>
-                <option value="O365ProPlusRetail">Microsoft 365 Apps for Enterprise</option>
+                <option value="ProPlus2019Volume">Office 2019 Professional Plus</option>
+                <option value="ProPlus2016Volume">Office 2016 Professional Plus</option>
+                <option value="VisioPro2021Volume">Microsoft Visio Professional 2021</option>
+                <option value="ProjectPro2021Volume">Microsoft Project Professional 2021</option>
               </select>
             </div>
 
@@ -359,6 +365,15 @@ export const OfficePage: React.FC<OfficePageProps> = ({ onOpenLog }) => {
               })}
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-700 pt-1">
+            <input
+              type="checkbox"
+              checked={detachedInstall}
+              onChange={(e) => setDetachedInstall(e.target.checked)}
+            />
+            Chạy ngầm độc lập (Silent Background — có thể tắt ICTC WinKit mà Office vẫn tự tải & cài xong)
+          </label>
 
           <div className="pt-2 flex flex-wrap items-center gap-3 border-t border-slate-100">
             <button

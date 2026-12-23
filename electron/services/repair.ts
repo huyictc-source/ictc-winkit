@@ -15,26 +15,34 @@ export const REPAIR_TASKS: RepairDefinition[] = [
     requiresAdmin: true,
     estimatedTime: '~10 giây',
     script: `
-      Write-Output "1/5 Cấu hình RpcAuthnLevelPrivacyEnabled = 0 (Fix 0x0000011b)..."
+      Write-Output "[STEP 1/4] Nạp Registry RPC & PointAndPrint (Fix 0x0000011b, 0x00000709, 0x0000007c, 0x00000bcb)..."
       New-Item -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print' -Force | Out-Null
       Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print' -Name 'RpcAuthnLevelPrivacyEnabled' -Type DWord -Value 0
-
-      Write-Output "2/5 Cấu hình RpcOverNamedPipes & RPC Connection (Fix 0x00000709 / 0x0000007c)..."
       New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC' -Force | Out-Null
       Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC' -Name 'RpcUseNamedPipeProtocol' -Type DWord -Value 1
       Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC' -Name 'RpcProtocols' -Type DWord -Value 7
       Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\RPC' -Name 'ForceKerberosForRpc' -Type DWord -Value 0
-
-      Write-Output "3/5 Cho phép truy cập Share LAN không mật khẩu (AllowInsecureGuestAuth)..."
+      New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint' -Force | Out-Null
+      Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Printers\\PointAndPrint' -Name 'RestrictDriverInstallationToAdministrators' -Type DWord -Value 0
       New-Item -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters' -Force | Out-Null
       Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters' -Name 'AllowInsecureGuestAuth' -Type DWord -Value 1
+      Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Name 'forceguest' -Type DWord -Value 0 -ErrorAction SilentlyContinue
 
-      Write-Output "4/5 Bật Firewall File and Printer Sharing..."
+      Write-Output "[STEP 2/4] Dọn sạch hàng đợi in bị kẹt và mở Firewall File & Printer Sharing + Network Discovery..."
+      Stop-Service -Name Spooler -Force -ErrorAction SilentlyContinue
+      Remove-Item -Path "$env:SystemRoot\\System32\\spool\\PRINTERS\\*" -Force -ErrorAction SilentlyContinue
       netsh advfirewall firewall set rule group="File and Printer Sharing" new enable=Yes | Out-Null
+      netsh advfirewall firewall set rule group="Network Discovery" new enable=Yes | Out-Null
 
-      Write-Output "5/5 Khởi động lại dịch vụ Print Spooler..."
+      Write-Output "[STEP 3/4] Cấu hình Automatic cho Print Spooler & các dịch vụ mạng LAN (LanmanServer, FDResPub, SSDPSRV)..."
+      $svcs = @('Spooler','LanmanWorkstation','LanmanServer','fdPHost','FDResPub','SSDPSRV','upnphost')
+      foreach ($s in $svcs) {
+        Set-Service -Name $s -StartupType Automatic -ErrorAction SilentlyContinue
+        Start-Service -Name $s -ErrorAction SilentlyContinue
+      }
       Restart-Service -Name Spooler -Force
-      Write-Output "Hoàn tất sửa lỗi Share LAN & Máy in 0x11b/0x709/0x7c!"
+
+      Write-Output "[STEP 4/4] Hoàn tất! Hệ thống đã sẵn sàng in qua mạng LAN."
     `,
   },
   {
@@ -229,18 +237,65 @@ export async function scanLanDevices(onLog: StreamCallback): Promise<LanHost[]> 
     $pool.Close()
     $pool.Dispose()
 
+    $arpMap = @{}
+    arp -a | ForEach-Object {
+      if ($_ -match '^\\s*(\\d+\\.\\d+\\.\\d+\\.\\d+)\\s+([0-9a-fA-F-]{17})') {
+        $arpMap[$Matches[1]] = $Matches[2].ToUpper().Replace('-', ':')
+      }
+    }
+    foreach ($item in $found) {
+      $mac = if ($arpMap.ContainsKey($item.ip)) { $arpMap[$item.ip] } else { '' }
+      $item | Add-Member -NotePropertyName mac -NotePropertyValue $mac -Force
+    }
+
     @($found) | ConvertTo-Json -Compress
   `;
 
+  const OUI_MAP: Record<string, string> = {
+    '00:50:56': 'VMware', '00:0C:29': 'VMware', '08:00:27': 'VirtualBox',
+    'DC:A6:32': 'Raspberry Pi', 'B8:27:EB': 'Raspberry Pi',
+    'AC:DE:48': 'Apple', '3C:22:FB': 'Apple', 'F0:18:98': 'Apple', 'A4:83:E7': 'Apple',
+    '50:C7:BF': 'TP-Link', 'C0:25:E9': 'TP-Link', '14:CC:20': 'TP-Link', 'B0:BE:76': 'TP-Link',
+    '00:1A:2B': 'Cisco', '00:1B:21': 'Intel', '3C:A9:F4': 'Intel', 'D4:3D:7E': 'Micro-Star (MSI)',
+    'F8:32:E4': 'Asus', '04:D4:C4': 'Asus', '2C:FD:A1': 'Asus',
+    '18:03:73': 'Dell', 'D4:BE:D9': 'Dell', 'B8:CA:3A': 'Dell',
+    '3C:D9:2B': 'HP', '94:57:A5': 'HP', '00:23:24': 'G-PRO / Canon',
+    '00:1E:8F': 'Canon', '00:00:85': 'Canon', '00:15:99': 'Samsung', 'CC:07:AB': 'Samsung',
+    'D8:50:E6': 'Asus', '70:85:C2': 'ASRock', '00:E0:4C': 'Realtek',
+  };
+
   try {
     const res = await runPowerShellJson<LanHost[] | LanHost>(script, 45000);
-    const list = !res ? [] : Array.isArray(res) ? res : [res];
+    const list = (!res ? [] : Array.isArray(res) ? res : [res]).map((h) => {
+      const prefix = (h.mac || '').slice(0, 8).toUpperCase();
+      return { ...h, vendor: OUI_MAP[prefix] || (h.mac ? 'LAN Device' : '') };
+    });
     onLog(`✓ Quét xong LAN: phát hiện ${list.length} thiết bị đang hoạt động.`, 'success');
     return list;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     onLog(`✗ Lỗi quét LAN: ${msg}`, 'error');
     return [];
+  }
+}
+
+export async function pingSingleHost(ip: string): Promise<{ ok: boolean; latencyMs: number; message: string }> {
+  if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip.trim())) {
+    return { ok: false, latencyMs: -1, message: 'IP không hợp lệ.' };
+  }
+  const script = `
+    $p = New-Object System.Net.NetworkInformation.Ping
+    try {
+      $r = $p.Send('${ip.trim()}', 1000)
+      [PSCustomObject]@{ ok = ($r.Status -eq 'Success'); latencyMs = [int]$r.RoundtripTime; message = [string]$r.Status } | ConvertTo-Json -Compress
+    } catch {
+      [PSCustomObject]@{ ok = $false; latencyMs = -1; message = 'Timeout' } | ConvertTo-Json -Compress
+    }
+  `;
+  try {
+    return await runPowerShellJson<{ ok: boolean; latencyMs: number; message: string }>(script, 5000);
+  } catch {
+    return { ok: false, latencyMs: -1, message: 'Lỗi Ping' };
   }
 }
 

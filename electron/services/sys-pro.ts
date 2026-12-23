@@ -51,6 +51,7 @@ const DNS_PRESETS: Record<DnsPresetId, { label: string; servers: string[] }> = {
   google: { label: 'Google DNS (8.8.8.8)', servers: ['8.8.8.8', '8.8.4.4'] },
   adguard: { label: 'AdGuard Chặn Quảng Cáo (94.140.14.14)', servers: ['94.140.14.14', '94.140.15.15'] },
   quad9: { label: 'Quad9 Bảo Mật (9.9.9.9)', servers: ['9.9.9.9', '149.112.112.112'] },
+  opendns: { label: 'OpenDNS (208.67.222.222)', servers: ['208.67.222.222', '208.67.220.220'] },
 };
 
 export async function getCurrentDns(): Promise<{ adapter: string; servers: string[] }> {

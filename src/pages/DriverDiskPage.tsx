@@ -102,6 +102,20 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
     }
   };
 
+  const handleDecryptEfs = async () => {
+    const folder = await window.winkit.dialog.pickFolder('Chọn thư mục cần giải mã EFS');
+    if (!folder) return;
+    setBusy(true);
+    setStatusMsg('');
+    onOpenLog();
+    try {
+      const res = await window.winkit.driver.decryptEfs(folder);
+      setStatusMsg(res.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -240,10 +254,19 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
         )}
       </div>
 
-      {/* Row 3: BitLocker Management */}
+      {/* Row 3: BitLocker & EFS Management */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-          <LockOpen className="w-4 h-4 text-amber-600" /> Quản lý mã hóa BitLocker (Tắt 1-Click)
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <LockOpen className="w-4 h-4 text-amber-600" /> Quản lý mã hóa BitLocker & EFS (Tắt 1-Click)
+          </div>
+          <button
+            onClick={handleDecryptEfs}
+            disabled={busy}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+          >
+            Giải mã thư mục EFS (cipher /d)
+          </button>
         </div>
         {bitlocker.length === 0 ? (
           <div className="text-xs text-slate-400 italic py-2">

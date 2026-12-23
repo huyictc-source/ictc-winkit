@@ -20,6 +20,10 @@ export const RepairPage: React.FC<RepairPageProps> = ({ onOpenLog }) => {
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [lanHosts, setLanHosts] = useState<LanHost[]>([]);
   const [uncInput, setUncInput] = useState('');
+  const [credHost, setCredHost] = useState('');
+  const [credUser, setCredUser] = useState('');
+  const [credPass, setCredPass] = useState('');
+  const [pingResult, setPingResult] = useState<Record<string, string>>({});
   const [busyTask, setBusyTask] = useState<string | null>(null);
   const [scanningLan, setScanningLan] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -100,6 +104,40 @@ export const RepairPage: React.FC<RepairPageProps> = ({ onOpenLog }) => {
           </div>
 
           <div className="space-y-2.5">
+            {/* Canon LBP 2900 / 3300 Specialist Card */}
+            <div className="bg-amber-50/70 rounded-2xl border border-amber-200 p-4 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-sm text-amber-900">
+                    ★ Chuyên Trị Máy In Canon LBP 2900 / 3300
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                    ~10 giây
+                  </span>
+                </div>
+                <p className="text-xs text-amber-800/80 mt-1">
+                  Reset toàn diện hàng đợi in, xóa cổng ảo CNBJNP / USB Monitor lỗi trong Registry và khởi động lại Print Spooler.
+                </p>
+              </div>
+              <button
+                onClick={async () => {
+                  setBusyTask('canon-2900');
+                  onOpenLog();
+                  try {
+                    const res = await window.winkit.repair.fixCanon2900();
+                    setStatusMsg(res.message);
+                    await loadPrinters();
+                  } finally {
+                    setBusyTask(null);
+                  }
+                }}
+                disabled={busyTask !== null}
+                className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                <Play className="w-3.5 h-3.5" /> Fix Canon 2900
+              </button>
+            </div>
+
             {tasks.map((task) => {
               const isRunning = busyTask === task.id;
               return (
@@ -198,6 +236,43 @@ export const RepairPage: React.FC<RepairPageProps> = ({ onOpenLog }) => {
                 ))
               )}
             </div>
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-semibold text-slate-600">
+                Thêm Windows Credential đăng nhập máy chủ in LAN (không bị hỏi lại mật khẩu):
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <input
+                  value={credHost}
+                  onChange={(e) => setCredHost(e.target.value)}
+                  placeholder="IP máy chủ (192.168.1.10)"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-mono"
+                />
+                <input
+                  value={credUser}
+                  onChange={(e) => setCredUser(e.target.value)}
+                  placeholder="Username"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]"
+                />
+                <input
+                  type="password"
+                  value={credPass}
+                  onChange={(e) => setCredPass(e.target.value)}
+                  placeholder="Password"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  onOpenLog();
+                  const res = await window.winkit.repair.addCredential(credHost, credUser, credPass);
+                  setStatusMsg(res.message);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
+              >
+                Lưu Credential LAN
+              </button>
+            </div>
           </div>
 
           {/* Scan 254 IP LAN */}
@@ -228,12 +303,32 @@ export const RepairPage: React.FC<RepairPageProps> = ({ onOpenLog }) => {
                     className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-mono font-semibold text-slate-900">{h.ip}</div>
+                      <div className="font-mono font-semibold text-slate-900">
+                        {h.ip}{' '}
+                        {h.vendor && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-sans">
+                            {h.vendor}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-500 truncate">
-                        {h.hostname || 'Thiết bị mạng'} · {h.responseMs} ms
+                        {h.hostname || 'Thiết bị mạng'} · {h.mac ? `${h.mac} · ` : ''}
+                        {pingResult[h.ip] || `${h.responseMs} ms`}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={async () => {
+                          const r = await window.winkit.repair.pingHost(h.ip);
+                          setPingResult((prev) => ({
+                            ...prev,
+                            [h.ip]: r.ok ? `Ping ${r.latencyMs} ms` : r.message,
+                          }));
+                        }}
+                        className="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-[10px] font-semibold"
+                      >
+                        Ping
+                      </button>
                       {h.smbOpen && (
                         <button
                           onClick={() => setUncInput(`\\\\${h.ip}\\`)}

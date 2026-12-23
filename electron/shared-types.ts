@@ -12,23 +12,35 @@ export interface SystemInfo {
   isAdmin: boolean;
   computerName: string;
   userName: string;
+  manufacturer?: string;
+  model?: string;
   osName: string;
   osVersion: string;
   osBuild: string;
   architecture: string;
+  installDate?: string;
+  uptimeText?: string;
   cpuName: string;
   cpuCores: number;
   cpuThreads: number;
+  cpuMaxClockMHz?: number;
   cpuLoadPercent: number;
   ramTotalGB: number;
   ramUsedGB: number;
   ramFreeGB: number;
   ramUsedPercent: number;
+  ramSpeedMHz?: number;
+  ramType?: string;
+  ramSlotsUsed?: number;
+  ramSlotsTotal?: number;
   gpuName: string;
+  gpuVramGB?: number;
+  gpuDriverVersion?: string;
   boardManufacturer: string;
   boardProduct: string;
   boardSerial: string;
   biosVersion: string;
+  biosDate?: string;
   bootMode: 'UEFI' | 'Legacy' | 'Unknown';
   partitionStyle: string;
   tpmStatus: string;
@@ -36,6 +48,8 @@ export interface SystemInfo {
   networkAdapter: string;
   ipAddress: string;
   macAddress: string;
+  gateway?: string;
+  dnsServers?: string[];
   volumes: DiskVolume[];
 }
 
@@ -97,6 +111,8 @@ export interface PrinterInfo {
 export interface LanHost {
   ip: string;
   hostname: string;
+  mac?: string;
+  vendor?: string;
   smbOpen: boolean;
   printerPortOpen: boolean;
   responseMs: number;
@@ -129,11 +145,19 @@ export interface ActionResult {
 export type VnCharset = 'unicode' | 'tcvn3' | 'vni';
 
 export interface OdtConfigOptions {
-  productId: 'ProPlus2024Volume' | 'ProPlus2021Volume' | 'O365ProPlusRetail';
+  productId:
+    | 'ProPlus2024Volume'
+    | 'ProPlus2021Volume'
+    | 'ProPlus2019Volume'
+    | 'ProPlus2016Volume'
+    | 'O365ProPlusRetail'
+    | 'VisioPro2021Volume'
+    | 'ProjectPro2021Volume';
   arch: '64' | '32';
   language: 'vi-VN' | 'en-US';
   apps: string[];
   mode: 'install' | 'download';
+  detached?: boolean;
   targetDir?: string;
 }
 
@@ -202,7 +226,7 @@ export interface WifiProfileInfo {
   authentication: string;
 }
 
-export type DnsPresetId = 'dhcp' | 'cloudflare' | 'google' | 'adguard' | 'quad9';
+export type DnsPresetId = 'dhcp' | 'cloudflare' | 'google' | 'adguard' | 'quad9' | 'opendns';
 
 export interface AppxItem {
   name: string;
@@ -213,8 +237,174 @@ export interface AppxItem {
 export interface StartupItem {
   name: string;
   command: string;
-  scope: 'User' | 'Machine';
+  scope: 'User' | 'Machine' | 'RunOnceUser' | 'RunOnceMachine' | 'FolderUser' | 'FolderMachine';
+  locationLabel?: string;
 }
+
+export interface InstalledProgram {
+  id: string;
+  name: string;
+  version: string;
+  publisher: string;
+  installDate: string;
+  sizeMB: number;
+  uninstallString: string;
+  quietUninstallString: string;
+  arch: '64-bit' | '32-bit' | 'User';
+}
+
+export interface BatteryHealthInfo {
+  present: boolean;
+  status: string;
+  acOnline: boolean;
+  chargePercent: number;
+  designCapacityMWh: number | null;
+  fullChargeCapacityMWh: number | null;
+  wearPercent: number | null;
+  voltageMv: number | null;
+  cycleCount: number | null;
+}
+
+export interface NetworkAdapterInfo {
+  name: string;
+  description: string;
+  status: string;
+  mac: string;
+  dhcpEnabled: boolean;
+  ip: string;
+  prefixLength: number;
+  subnetMask: string;
+  gateway: string;
+  dns: string[];
+}
+
+export interface FirewallProfileStatus {
+  name: 'Domain' | 'Private' | 'Public';
+  enabled: boolean;
+}
+
+export interface SmbShareInfo {
+  name: string;
+  path: string;
+  description: string;
+}
+
+export interface SmbSessionInfo {
+  clientComputerName: string;
+  clientUserName: string;
+  numOpens: number;
+}
+
+export interface ServerStatusInfo {
+  rdpEnabled: boolean;
+  nlaEnabled: boolean;
+  shares: SmbShareInfo[];
+  sessions: SmbSessionInfo[];
+  services: { name: string; displayName: string; status: string }[];
+}
+
+export interface PowerEventLogEntry {
+  time: string;
+  eventId: number;
+  type: 'normal' | 'unexpected' | 'crash';
+  user: string;
+  message: string;
+}
+
+export interface HostsEntry {
+  id: string;
+  ip: string;
+  domain: string;
+  comment: string;
+  enabled: boolean;
+}
+
+export interface SendToItem {
+  name: string;
+  filePath: string;
+  targetPath: string;
+}
+
+export interface DesktopIconsState {
+  thisPc: boolean;
+  userFiles: boolean;
+  network: boolean;
+  recycleBin: boolean;
+  controlPanel: boolean;
+}
+
+export interface BcdEntry {
+  identifier: string;
+  description: string;
+  device: string;
+  isDefault: boolean;
+}
+
+export interface WindowsServiceInfo {
+  name: string;
+  displayName: string;
+  status: string;
+  startType: string;
+}
+
+export interface BrowserProfileStatus {
+  id: 'chrome' | 'edge' | 'coccoc' | 'brave' | 'firefox';
+  name: string;
+  installed: boolean;
+  profilePath: string;
+  hasBookmarks: boolean;
+  hasHistory: boolean;
+  hasPasswords: boolean;
+}
+
+export interface CrackScanItem {
+  category: 'Task' | 'Service' | 'File' | 'Registry';
+  name: string;
+  location: string;
+  risk: string;
+}
+
+export interface SecurityExpertStatus {
+  smbv1Disabled: boolean;
+  wshBlocked: boolean;
+  uacEnabled: boolean;
+  smartScreenEnabled: boolean;
+  sysMainRunning: boolean;
+  wSearchRunning: boolean;
+  devModeEnabled: boolean;
+  testSigningEnabled: boolean;
+  fastStartupEnabled: boolean;
+}
+
+export interface LaptopPowerConfig {
+  screenAcMin: number;
+  screenDcMin: number;
+  sleepAcMin: number;
+  sleepDcMin: number;
+  batterySaverPct: number;
+  fastStartup: boolean;
+}
+
+export interface TechProfileConfig {
+  name: string;
+  createdAt: string;
+  tweakIds: string[];
+  security: {
+    disableSmbv1: boolean;
+    blockWsh: boolean;
+    blockPublicPorts: boolean;
+    hardenEdge: boolean;
+    hardenChrome: boolean;
+    hardenFirefox: boolean;
+  };
+  expert: {
+    disableSysMain: boolean;
+    disableWSearch: boolean;
+    disableFastStartup: boolean;
+  };
+}
+
+
 
 
 

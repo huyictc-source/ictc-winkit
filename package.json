@@ -1,6 +1,6 @@
 {
   "name": "winkit-ktv",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "author": "ICTC Tech Suite Open Source",
   "description": "ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên Windows All-in-One mã nguồn mở",
   "main": "dist-electron/main.js",

@@ -43,6 +43,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const buildAuditReport = () => {
+    if (!sysInfo) return '';
+    return [
+      '=== BÁO CÁO CẤU HÌNH MÁY TÍNH (ICTC WinKit) ===',
+      `Ngày kiểm tra: ${new Date().toLocaleString('vi-VN')}`,
+      `Tên máy: ${sysInfo.computerName} (User: ${sysInfo.userName})`,
+      `Hãng / Model: ${sysInfo.manufacturer ?? 'N/A'} ${sysInfo.model ?? ''}`,
+      `Hệ điều hành: ${sysInfo.osName} ${sysInfo.osVersion} (Build ${sysInfo.osBuild}) ${sysInfo.architecture}`,
+      `Ngày cài OS: ${sysInfo.installDate ?? 'N/A'} | Uptime: ${sysInfo.uptimeText ?? 'N/A'}`,
+      `CPU: ${sysInfo.cpuName} (${sysInfo.cpuCores} nhân / ${sysInfo.cpuThreads} luồng)`,
+      `RAM: ${sysInfo.ramTotalGB} GB ${sysInfo.ramType ?? ''} ${sysInfo.ramSpeedMHz ? `${sysInfo.ramSpeedMHz} MHz` : ''} (${sysInfo.ramSlotsUsed ?? '?'}/${sysInfo.ramSlotsTotal ?? '?'} khe)`,
+      `Mainboard: ${sysInfo.boardManufacturer} ${sysInfo.boardProduct} | Serial: ${sysInfo.boardSerial}`,
+      `BIOS: ${sysInfo.biosVersion} (${sysInfo.biosDate ?? 'N/A'}) | Boot: ${sysInfo.bootMode} / ${sysInfo.partitionStyle}`,
+      `GPU: ${sysInfo.gpuName} (${sysInfo.gpuVramGB ?? 0} GB VRAM | Driver: ${sysInfo.gpuDriverVersion ?? 'N/A'})`,
+      `Mạng: ${sysInfo.networkAdapter} | IP: ${sysInfo.ipAddress} | MAC: ${sysInfo.macAddress} | GW: ${sysInfo.gateway ?? 'N/A'}`,
+      'Ổ đĩa:',
+      ...sysInfo.volumes.map(
+        (v) => `  - ${v.driveLetter} (${v.label}, ${v.fileSystem}): Dùng ${v.usedGB}/${v.totalGB} GB (Trống ${v.freeGB} GB)`
+      ),
+    ].join('\r\n');
+  };
+
+  const handleExportReport = async () => {
+    if (!sysInfo) return;
+    await window.winkit.app.saveTextFile(`CauHinh_${sysInfo.computerName}.txt`, buildAuditReport());
+  };
+
   return (
     <div className="space-y-5">
       {/* Flat Modern Hero Header (ICTC Brand) */}
@@ -52,7 +79,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-blue-200 text-[#0052CC] text-[11px] font-bold">
-                ICTC TECH SUITE v1.1
+                ICTC TECH SUITE v1.2
               </span>
               <span className="text-xs text-slate-500 font-medium">
                 {sysInfo ? `${sysInfo.bootMode} · ${sysInfo.partitionStyle}` : 'Đang quét phần cứng...'}
@@ -67,14 +94,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0052CC] hover:bg-[#0043A8] text-white text-xs font-semibold transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Quét lại phần cứng
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleExportReport}
+            disabled={!sysInfo}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            Xuất báo cáo .TXT
+          </button>
+          <button
+            onClick={onRefresh}
+            disabled={loading}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0052CC] hover:bg-[#0043A8] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Quét lại phần cứng
+          </button>
+        </div>
       </div>
 
       {/* Hardware Metrics Row */}
