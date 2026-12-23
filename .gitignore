@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+release/
+updates/*.exe
+updates/*.blockmap
+updates/latest.yml
+updates/archive/
+*.log
+.DS_Store
