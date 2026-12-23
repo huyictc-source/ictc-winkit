@@ -1,6 +1,6 @@
 {
   "name": "winkit-ktv",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "ICTC Tech Suite Open Source",
   "description": "ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên Windows All-in-One mã nguồn mở",
   "main": "dist-electron/main.js",
@@ -20,13 +20,15 @@
     "appId": "io.ictc.winkit",
     "productName": "ICTC WinKit",
     "afterPack": "scripts/after-pack.js",
+    "afterAllArtifactBuild": "scripts/after-all-artifact-build.js",
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "build/icon.png"
+      "build/icon.png",
+      "build/icon.ico"
     ],
     "win": {
       "icon": "build/icon.ico",
@@ -38,15 +40,22 @@
     },
     "nsis": {
       "guid": "a7f3c910-4b2e-4d8a-9c11-8e5f2b6a1c30",
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "include": "build/installer.nsh",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ICTC WinKit"
+      "shortcutName": "ICTC WinKit",
+      "uninstallDisplayName": "ICTC WinKit — Bộ Công Cụ KTV Windows"
     },
     "publish": [
       {

@@ -202,9 +202,15 @@ function emitLog(source: string, text: string, level: LogLevel = 'info') {
   });
 }
 
+function resolveAppIconPath(): string {
+  const icoPath = path.join(__dirname, '../build/icon.ico');
+  if (fs.existsSync(icoPath)) return icoPath;
+  return path.join(__dirname, '../build/icon.png');
+}
+
 function createTray() {
   try {
-    const iconPath = path.join(__dirname, '../build/icon.png');
+    const iconPath = resolveAppIconPath();
     const icon = fs.existsSync(iconPath)
       ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
       : nativeImage.createEmpty();
@@ -249,7 +255,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: 'ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên All-in-One',
-    icon: path.join(__dirname, '../build/icon.png'),
+    icon: resolveAppIconPath(),
     backgroundColor: '#f8fafc',
     autoHideMenuBar: true,
     webPreferences: {
