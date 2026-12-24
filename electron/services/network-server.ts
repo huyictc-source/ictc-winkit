@@ -52,12 +52,17 @@ export async function listNetworkAdapters(): Promise<NetworkAdapterInfo[]> {
   }
 }
 
+function sanitizeAdapterName(name: string): string {
+  return name.replace(/["`$;|&<>\r\n]/g, '').trim();
+}
+
 export async function setAdapterDhcp(
   adapterName: string,
   onLog: StreamCallback
 ): Promise<ActionResult> {
-  const safe = adapterName.replace(/'/g, "''");
-  onLog(`▶ Chuyển card mạng "${adapterName}" sang IP Động (DHCP)...`, 'info');
+  const safe = sanitizeAdapterName(adapterName);
+  if (!safe) return { ok: false, message: 'Tên card mạng không hợp lệ.' };
+  onLog(`▶ Chuyển card mạng "${safe}" sang IP Động (DHCP)...`, 'info');
   const script = `
     $ErrorActionPreference = 'Stop'
     netsh interface ip set address name="${safe}" source=dhcp
@@ -68,7 +73,7 @@ export async function setAdapterDhcp(
   const { exitCode } = await runPowerShellStream(script, onLog);
   return {
     ok: exitCode === 0,
-    message: exitCode === 0 ? `Đã chuyển "${adapterName}" sang DHCP.` : 'Thất bại (cần quyền Admin).',
+    message: exitCode === 0 ? `Đã chuyển "${safe}" sang DHCP.` : 'Thất bại (cần quyền Admin).',
   };
 }
 
@@ -90,8 +95,9 @@ export async function setAdapterStaticIp(
   if (opts.gateway && !ipv4Re.test(opts.gateway)) {
     return { ok: false, message: 'Default Gateway không hợp lệ.' };
   }
-  const safe = opts.adapterName.replace(/'/g, "''");
-  onLog(`▶ Đặt IP tĩnh ${opts.ip} / ${opts.subnetMask} cho "${opts.adapterName}"...`, 'info');
+  const safe = sanitizeAdapterName(opts.adapterName);
+  if (!safe) return { ok: false, message: 'Tên card mạng không hợp lệ.' };
+  onLog(`▶ Đặt IP tĩnh ${opts.ip} / ${opts.subnetMask} cho "${safe}"...`, 'info');
   const gwPart = opts.gateway ? `gateway=${opts.gateway}` : '';
   const dnsLines: string[] = [];
   if (opts.dns1 && ipv4Re.test(opts.dns1)) {

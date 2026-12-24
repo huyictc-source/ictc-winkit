@@ -21,6 +21,11 @@
     color: var(--text-primary);
   }
 
+  .dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
@@ -28,6 +33,49 @@
     outline: 2px solid var(--ictc-primary);
     outline-offset: 1px;
   }
+}
+
+/* Global Dark Mode fallback coverage for all legacy & modular pages */
+.dark main .bg-white {
+  background-color: #0f172a;
+}
+.dark main .bg-slate-50 {
+  background-color: #1e293b;
+}
+.dark main .bg-slate-100 {
+  background-color: #1e293b;
+}
+.dark main .bg-slate-200\/80 {
+  background-color: #1e293b;
+}
+.dark main .border-slate-200,
+.dark main .border-slate-200\/80,
+.dark main .border-slate-200\/70,
+.dark main .border-slate-300,
+.dark main .border-slate-100 {
+  border-color: #334155;
+}
+.dark main .text-slate-900 {
+  color: #f8fafc;
+}
+.dark main .text-slate-800 {
+  color: #e2e8f0;
+}
+.dark main .text-slate-700 {
+  color: #cbd5e1;
+}
+.dark main .text-slate-600 {
+  color: #94a3b8;
+}
+.dark main .text-slate-500 {
+  color: #94a3b8;
+}
+.dark main input,
+.dark main select,
+.dark main textarea {
+  background-color: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
 }
 
 ::-webkit-scrollbar {
@@ -40,6 +88,9 @@
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #475569;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;

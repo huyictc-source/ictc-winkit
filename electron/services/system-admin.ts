@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { spawn } from 'child_process';
 import { runPowerShellJson, runPowerShellStream, StreamCallback } from '../ps-runner';
 import {
   ActionResult,
@@ -134,16 +135,18 @@ export async function runStartupCommandNow(
   command: string,
   onLog: StreamCallback
 ): Promise<ActionResult> {
-  const safeCmd = command.replace(/'/g, "''");
-  onLog(`▶ Chạy thử lệnh: ${command}`, 'info');
-  const { exitCode } = await runPowerShellStream(
-    `Start-Process -FilePath 'cmd.exe' -ArgumentList '/c start "" ${safeCmd.replace(/"/g, '\\"')}'`,
-    onLog
-  );
-  return {
-    ok: exitCode === 0,
-    message: exitCode === 0 ? 'Đã khởi chạy lệnh.' : 'Không thể khởi chạy lệnh.',
-  };
+  const trimmed = command.trim();
+  if (!trimmed) return { ok: false, message: 'Lệnh khởi chạy trống.' };
+  onLog(`▶ Chạy thử lệnh: ${trimmed}`, 'info');
+  return new Promise((resolve) => {
+    const child = spawn(trimmed, { shell: true, detached: true, stdio: 'ignore', windowsHide: false });
+    child.on('error', (err) => {
+      onLog(`✗ Không thể khởi chạy: ${err.message}`, 'error');
+      resolve({ ok: false, message: `Lỗi khởi chạy: ${err.message}` });
+    });
+    child.unref();
+    resolve({ ok: true, message: 'Đã khởi chạy lệnh.' });
+  });
 }
 
 // ============================================================
@@ -207,11 +210,14 @@ export async function uninstallProgram(
 
   onLog(`▶ Gỡ cài đặt (${silent ? 'Silent' : 'Standard'}): ${program.name}`, 'info');
   onLog(`  Lệnh: ${cmd}`, 'info');
-  const safeCmd = cmd.replace(/'/g, "''");
-  const { exitCode } = await runPowerShellStream(
-    `Start-Process -FilePath 'cmd.exe' -ArgumentList '/c ${safeCmd.replace(/"/g, '\\"')}' -Wait`,
-    onLog
-  );
+  const exitCode = await new Promise<number>((resolve) => {
+    const child = spawn(cmd, { shell: true, windowsHide: silent });
+    child.on('error', (err) => {
+      onLog(`✗ Lỗi chạy trình gỡ: ${err.message}`, 'error');
+      resolve(1);
+    });
+    child.on('close', (code) => resolve(code ?? 0));
+  });
   if (exitCode === 0) {
     onLog(`✓ Đã hoàn tất gỡ: ${program.name}`, 'success');
     return { ok: true, message: `Đã gỡ cài đặt ${program.name}.` };

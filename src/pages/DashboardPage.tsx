@@ -79,7 +79,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[#EFF6FF] border border-blue-200 text-[#0052CC] text-[11px] font-bold">
-                ICTC TECH SUITE v1.3
+                ICTC TECH SUITE v1.3.1
               </span>
               <span className="text-xs text-slate-500 font-medium">
                 {sysInfo ? `${sysInfo.bootMode} · ${sysInfo.partitionStyle}` : 'Đang quét phần cứng...'}

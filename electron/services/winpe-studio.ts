@@ -259,18 +259,20 @@ export async function createBootableUsbFromIso(
       throw "AN TOÀN: Disk ${diskNumber} không phải là USB ($($disk.BusType)). Đã hủy để bảo vệ ổ cứng!"
     }
 
-    Write-Output "1/4 Định dạng USB Disk ${diskNumber} chuẩn MBR/FAT32 (hỗ trợ boot UEFI + Legacy)..."
-    Clear-Disk -Number ${diskNumber} -RemoveData -Confirm:$false
-    Initialize-Disk -Number ${diskNumber} -PartitionStyle MBR
-    $part = New-Partition -DiskNumber ${diskNumber} -UseMaximumSize -IsActive -AssignDriveLetter
-    $usbLetter = $part.DriveLetter
-    Format-Volume -DriveLetter $usbLetter -FileSystem NTFS -NewFileSystemLabel '${safeLabel}' -Confirm:$false | Out-Null
-
-    Write-Output "2/4 Mount file ISO nguồn..."
+    Write-Output "1/4 Mount file ISO nguồn và kiểm tra dung lượng install.wim..."
     $img = Mount-DiskImage -ImagePath '${safeIso}' -PassThru
     $isoLetter = ($img | Get-Volume).DriveLetter
 
     try {
+      $largeFile = Get-ChildItem -Path "$($isoLetter):\\" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 4GB } | Select-Object -First 1
+      $fsType = if ($largeFile) { 'NTFS' } else { 'FAT32' }
+      Write-Output "2/4 Định dạng USB Disk ${diskNumber} chuẩn MBR/$fsType ($(if ($largeFile) { 'có file > 4GB nên dùng NTFS' } else { 'tương thích 100% UEFI + Legacy' }))..."
+      Clear-Disk -Number ${diskNumber} -RemoveData -Confirm:$false
+      Initialize-Disk -Number ${diskNumber} -PartitionStyle MBR
+      $part = New-Partition -DiskNumber ${diskNumber} -UseMaximumSize -IsActive -AssignDriveLetter
+      $usbLetter = $part.DriveLetter
+      Format-Volume -DriveLetter $usbLetter -FileSystem $fsType -NewFileSystemLabel '${safeLabel}' -Confirm:$false | Out-Null
+
       Write-Output "3/4 Sao chép toàn bộ dữ liệu từ ISO ($($isoLetter):\\) sang USB ($($usbLetter):\\)..."
       robocopy "$($isoLetter):\\" "$($usbLetter):\\" /E /NFL /NDL /NJH /NJS | Out-Null
 
@@ -281,7 +283,7 @@ export async function createBootableUsbFromIso(
     } finally {
       Dismount-DiskImage -ImagePath '${safeIso}' -ErrorAction SilentlyContinue
     }
-    Write-Output "Hoàn tất tạo USB Boot ($($usbLetter):\\)!"
+    Write-Output "Hoàn tất tạo USB Boot ($($usbLetter):\\ - $fsType)!"
   `;
 
   const { exitCode } = await runPowerShellStream(script, onLog);
