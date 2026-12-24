@@ -6,21 +6,32 @@ const rootDir = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 const version = pkg.version;
 const productName = pkg.build?.productName || 'ICTC WinKit';
+const slug = productName.replace(/\s+/g, '-');
 
 const releaseDir = path.join(rootDir, 'release');
 const updatesDir = path.join(rootDir, 'updates');
 const archiveDir = path.join(updatesDir, 'archive', `v${version}`);
 
-const setupName = `${productName} Setup ${version}.exe`;
+// Chuẩn tên không dấu cách (khớp 100% giữa electron-updater và GitHub Releases)
+const setupName = `${slug}-Setup-${version}.exe`;
 const blockmapName = `${setupName}.blockmap`;
-const portableName = `${productName} ${version}.exe`;
+const portableName = `${slug}-${version}.exe`;
 
-const setupSrc = path.join(releaseDir, setupName);
-const blockmapSrc = path.join(releaseDir, blockmapName);
-const portableSrc = path.join(releaseDir, portableName);
+// Tìm cả tên có dấu gạch ngang lẫn tên có khoảng trắng (tương thích ngược)
+const findAsset = (hyphenName, spaceName) => {
+  const p1 = path.join(releaseDir, hyphenName);
+  if (fs.existsSync(p1)) return p1;
+  const p2 = path.join(releaseDir, spaceName);
+  if (fs.existsSync(p2)) return p2;
+  return null;
+};
 
-if (!fs.existsSync(setupSrc)) {
-  console.error(`Không tìm thấy file bộ cài: ${setupSrc}`);
+const setupSrc = findAsset(setupName, `${productName} Setup ${version}.exe`);
+const blockmapSrc = findAsset(blockmapName, `${productName} Setup ${version}.exe.blockmap`);
+const portableSrc = findAsset(portableName, `${productName} ${version}.exe`);
+
+if (!setupSrc) {
+  console.error(`Không tìm thấy file bộ cài cho v${version} trong release/`);
   console.error('Hãy chạy "npm run dist" trước khi chạy "npm run release:prepare".');
   process.exit(1);
 }
@@ -28,27 +39,24 @@ if (!fs.existsSync(setupSrc)) {
 fs.mkdirSync(updatesDir, { recursive: true });
 fs.mkdirSync(archiveDir, { recursive: true });
 
-// Xóa các file .exe/.blockmap bản cũ ngay ở root updates/ để thư mục updates/ luôn chỉ giữ bản mới nhất
 for (const entry of fs.readdirSync(updatesDir)) {
   if (entry.endsWith('.exe') || entry.endsWith('.blockmap')) {
     fs.unlinkSync(path.join(updatesDir, entry));
   }
 }
 
-// Copy bộ file chuẩn vào updates/ và lưu bản sao vào updates/archive/v<version>/
 fs.copyFileSync(setupSrc, path.join(updatesDir, setupName));
 fs.copyFileSync(setupSrc, path.join(archiveDir, setupName));
 
-if (fs.existsSync(blockmapSrc)) {
+if (blockmapSrc) {
   fs.copyFileSync(blockmapSrc, path.join(updatesDir, blockmapName));
   fs.copyFileSync(blockmapSrc, path.join(archiveDir, blockmapName));
 }
-if (fs.existsSync(portableSrc)) {
+if (portableSrc) {
   fs.copyFileSync(portableSrc, path.join(updatesDir, portableName));
   fs.copyFileSync(portableSrc, path.join(archiveDir, portableName));
 }
 
-// Tính SHA-512 (Base64) & dung lượng chuẩn theo đặc tả của electron-updater
 const fileBuffer = fs.readFileSync(setupSrc);
 const sha512 = crypto.createHash('sha512').update(fileBuffer).digest('base64');
 const size = fileBuffer.length;
@@ -68,8 +76,7 @@ fs.writeFileSync(path.join(updatesDir, 'latest.yml'), latestYml, 'utf8');
 fs.writeFileSync(path.join(archiveDir, 'latest.yml'), latestYml, 'utf8');
 
 console.log(`✓ Đã tạo bộ phát hành chuẩn v${version} tại thư mục: updates/`);
-console.log(`  - updates/latest.yml (SHA-512 verified)`);
+console.log(`  - updates/latest.yml (SHA-512 verified, URL: ${setupName})`);
 console.log(`  - updates/${setupName} (${(size / 1024 / 1024).toFixed(1)} MB)`);
-if (fs.existsSync(blockmapSrc)) console.log(`  - updates/${blockmapName}`);
-if (fs.existsSync(portableSrc)) console.log(`  - updates/${portableName}`);
-console.log(`  - Đã lưu bản sao lịch sử tại: updates/archive/v${version}/`);
+if (blockmapSrc) console.log(`  - updates/${blockmapName}`);
+if (portableSrc) console.log(`  - updates/${portableName}`);

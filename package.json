@@ -40,6 +40,7 @@
     },
     "nsis": {
       "guid": "a7f3c910-4b2e-4d8a-9c11-8e5f2b6a1c30",
+      "artifactName": "ICTC-WinKit-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -56,6 +57,9 @@
       "createStartMenuShortcut": true,
       "shortcutName": "ICTC WinKit",
       "uninstallDisplayName": "ICTC WinKit — Bộ Công Cụ KTV Windows"
+    },
+    "portable": {
+      "artifactName": "ICTC-WinKit-${version}.${ext}"
     },
     "publish": [
       {
