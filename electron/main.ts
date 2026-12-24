@@ -151,6 +151,26 @@ import {
   setSmbv1Disabled,
 } from './services/security-expert';
 import {
+  buildCustomWindowsIso,
+  buildCustomWinPeIso,
+  checkWinPeEnvironment,
+  createBootableUsbFromIso,
+  testIsoFile,
+} from './services/winpe-studio';
+import {
+  applyWindowsWim,
+  captureWindowsWim,
+  createLocalUser,
+  exportWingetAppsList,
+  getWindowsLanguageInfo,
+  importWingetAppsList,
+  listLocalUsers,
+  manageLocalUser,
+  runSysprep,
+  setWindowsAutoLogin,
+  setWindowsDisplayLanguage,
+} from './services/os-deploy-admin';
+import {
   checkForAppUpdates,
   getUpdateState,
   initAutoUpdater,
@@ -170,6 +190,7 @@ import {
   TechProfileConfig,
   UnattendOptions,
   VnCharset,
+  WinPeBuildOptions,
 } from './shared-types';
 
 let mainWindow: BrowserWindow | null = null;
@@ -438,6 +459,34 @@ function registerIpcHandlers() {
       properties: ['openFile'],
     });
     return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:pickImage', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn hình ảnh (PNG / JPG)',
+      filters: [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'webp'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const p = res.filePaths[0];
+    const ext = path.extname(p).slice(1).toLowerCase() || 'png';
+    const b64 = fs.readFileSync(p).toString('base64');
+    return { path: p, dataUrl: `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${b64}` };
+  });
+  ipcMain.handle('dialog:pickWim', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn file ảnh Windows (.wim / .esd)',
+      filters: [{ name: 'Windows Image', extensions: ['wim', 'esd'] }],
+      properties: ['openFile'],
+    });
+    return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:saveFile', async (_e, title: string, defaultName: string, ext: string) => {
+    const res = await dialog.showSaveDialog({
+      title,
+      defaultPath: defaultName,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+    return res.canceled ? null : res.filePath;
   });
 
   // Office & Vietnamese Font Converter
@@ -711,6 +760,64 @@ function registerIpcHandlers() {
       return null;
     }
   });
+
+  // WinPE Studio, Auto USB Boot & Custom Windows ISO
+  ipcMain.handle('winpe:checkEnv', async () => checkWinPeEnvironment());
+  ipcMain.handle('winpe:buildIso', async (_e, opts: WinPeBuildOptions) =>
+    buildCustomWinPeIso(opts, (text, level) => emitLog('WinPE Studio', text, level))
+  );
+  ipcMain.handle('winpe:testIso', async (_e, isoPath: string) =>
+    testIsoFile(isoPath, (text, level) => emitLog('WinPE Test', text, level))
+  );
+  ipcMain.handle('winpe:createUsb', async (_e, diskNumber: number, isoPath: string, label: string) =>
+    createBootableUsbFromIso(diskNumber, isoPath, label, (text, level) => emitLog('USB Boot', text, level))
+  );
+  ipcMain.handle(
+    'winpe:buildCustomWinIso',
+    async (_e, sourceIso: string, outputIso: string, unattendXml: string) =>
+      buildCustomWindowsIso(sourceIso, outputIso, unattendXml, (text, level) => emitLog('ISO Custom', text, level))
+  );
+
+  // Ghost/WIM, OS Migration, Language, Multi-Account & Winget Backup
+  ipcMain.handle(
+    'osdeploy:captureWim',
+    async (_e, srcDrive: string, destWim: string, name: string, compress: 'max' | 'fast') =>
+      captureWindowsWim(srcDrive, destWim, name, compress, (text, level) => emitLog('Ghost WIM', text, level))
+  );
+  ipcMain.handle(
+    'osdeploy:applyWim',
+    async (_e, wimPath: string, index: number, targetDrive: string, writeBoot: boolean) =>
+      applyWindowsWim(wimPath, index, targetDrive, writeBoot, (text, level) => emitLog('Apply WIM', text, level))
+  );
+  ipcMain.handle('osdeploy:sysprep', async (_e, mode: 'oobe-shutdown' | 'oobe-reboot' | 'audit') =>
+    runSysprep(mode, (text, level) => emitLog('Sysprep', text, level))
+  );
+  ipcMain.handle('osdeploy:getLang', async () => getWindowsLanguageInfo());
+  ipcMain.handle('osdeploy:setLang', async (_e, langTag: string) =>
+    setWindowsDisplayLanguage(langTag, (text, level) => emitLog('Ngôn Ngữ', text, level))
+  );
+  ipcMain.handle('osdeploy:listUsers', async () => listLocalUsers());
+  ipcMain.handle('osdeploy:createUser', async (_e, u: string, p: string, isAdmin: boolean) =>
+    createLocalUser(u, p, isAdmin, (text, level) => emitLog('Tài Khoản', text, level))
+  );
+  ipcMain.handle(
+    'osdeploy:manageUser',
+    async (
+      _e,
+      u: string,
+      action: 'enable' | 'disable' | 'grant-admin' | 'revoke-admin' | 'delete' | 'reset-pass',
+      newPass: string
+    ) => manageLocalUser(u, action, newPass, (text, level) => emitLog('Tài Khoản', text, level))
+  );
+  ipcMain.handle('osdeploy:autoLogin', async (_e, u: string, p: string, enable: boolean) =>
+    setWindowsAutoLogin(u, p, enable, (text, level) => emitLog('Auto-Login', text, level))
+  );
+  ipcMain.handle('osdeploy:exportApps', async (_e, destFile: string) =>
+    exportWingetAppsList(destFile, (text, level) => emitLog('Backup App', text, level))
+  );
+  ipcMain.handle('osdeploy:importApps', async (_e, jsonFile: string) =>
+    importWingetAppsList(jsonFile, (text, level) => emitLog('Restore App', text, level))
+  );
 
   // Auto-Updater
   ipcMain.handle('updater:info', async () => getUpdateState());

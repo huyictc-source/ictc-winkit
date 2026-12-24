@@ -19,6 +19,7 @@ import type {
   LanHost,
   LanShareStatus,
   LaptopPowerConfig,
+  LocalUserInfo,
   LogMessage,
   NetworkAdapterInfo,
   OdtConfigOptions,
@@ -39,7 +40,10 @@ import type {
   VnCharset,
   WifiProfileInfo,
   WimEditionInfo,
+  WindowsLangInfo,
   WindowsServiceInfo,
+  WinPeBuildOptions,
+  WinPeEnvInfo,
 } from './shared-types';
 
 const api = {
@@ -105,6 +109,11 @@ const api = {
     pickIso: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickIso'),
     pickZip: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickZip'),
     pickAnyFile: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickAnyFile'),
+    pickImage: (): Promise<{ path: string; dataUrl: string } | null> =>
+      ipcRenderer.invoke('dialog:pickImage'),
+    pickWim: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickWim'),
+    saveFile: (title: string, defaultName: string, ext: string): Promise<string | null> =>
+      ipcRenderer.invoke('dialog:saveFile', title, defaultName, ext),
   },
   office: {
     convertText: (text: string, from: VnCharset, to: VnCharset): Promise<string> =>
@@ -305,6 +314,48 @@ const api = {
       ipcRenderer.invoke('profile:exportJson', profile),
     importProfileJson: (): Promise<TechProfileConfig | null> =>
       ipcRenderer.invoke('profile:importJson'),
+  },
+  winpe: {
+    checkEnv: (): Promise<WinPeEnvInfo> => ipcRenderer.invoke('winpe:checkEnv'),
+    buildIso: (opts: WinPeBuildOptions): Promise<ActionResult & { outputPath?: string }> =>
+      ipcRenderer.invoke('winpe:buildIso', opts),
+    testIso: (isoPath: string): Promise<ActionResult> => ipcRenderer.invoke('winpe:testIso', isoPath),
+    createUsb: (diskNumber: number, isoPath: string, label: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('winpe:createUsb', diskNumber, isoPath, label),
+    buildCustomWinIso: (sourceIso: string, outputIso: string, unattendXml: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('winpe:buildCustomWinIso', sourceIso, outputIso, unattendXml),
+  },
+  osdeploy: {
+    captureWim: (
+      srcDrive: string,
+      destWim: string,
+      name: string,
+      compress: 'max' | 'fast'
+    ): Promise<ActionResult> => ipcRenderer.invoke('osdeploy:captureWim', srcDrive, destWim, name, compress),
+    applyWim: (
+      wimPath: string,
+      index: number,
+      targetDrive: string,
+      writeBoot: boolean
+    ): Promise<ActionResult> => ipcRenderer.invoke('osdeploy:applyWim', wimPath, index, targetDrive, writeBoot),
+    runSysprep: (mode: 'oobe-shutdown' | 'oobe-reboot' | 'audit'): Promise<ActionResult> =>
+      ipcRenderer.invoke('osdeploy:sysprep', mode),
+    getLang: (): Promise<WindowsLangInfo> => ipcRenderer.invoke('osdeploy:getLang'),
+    setLang: (langTag: string): Promise<ActionResult> => ipcRenderer.invoke('osdeploy:setLang', langTag),
+    listUsers: (): Promise<LocalUserInfo[]> => ipcRenderer.invoke('osdeploy:listUsers'),
+    createUser: (u: string, p: string, isAdmin: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('osdeploy:createUser', u, p, isAdmin),
+    manageUser: (
+      u: string,
+      action: 'enable' | 'disable' | 'grant-admin' | 'revoke-admin' | 'delete' | 'reset-pass',
+      newPass: string
+    ): Promise<ActionResult> => ipcRenderer.invoke('osdeploy:manageUser', u, action, newPass),
+    setAutoLogin: (u: string, p: string, enable: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('osdeploy:autoLogin', u, p, enable),
+    exportApps: (destFile: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('osdeploy:exportApps', destFile),
+    importApps: (jsonFile: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('osdeploy:importApps', jsonFile),
   },
   updater: {
     getInfo: (): Promise<{

@@ -404,6 +404,43 @@ export interface TechProfileConfig {
   };
 }
 
+export interface WinPeEnvInfo {
+  hasAdk: boolean;
+  oscdimgPath: string;
+  winpeWimPath: string;
+  winreWimPath: string;
+  hasQemu: boolean;
+  qemuPath: string;
+}
+
+export interface WinPeBuildOptions {
+  outputIsoPath: string;
+  arch: 'x64' | 'x86';
+  ramDiskMB: number;
+  injectHostDrivers: boolean;
+  wallpaperPath?: string;
+  logoPath?: string;
+  brandTitle: string;
+  extraAppsDir?: string;
+  enabledTools: string[];
+}
+
+export interface LocalUserInfo {
+  name: string;
+  fullName: string;
+  enabled: boolean;
+  isAdmin: boolean;
+  lastLogon: string;
+  description: string;
+}
+
+export interface WindowsLangInfo {
+  currentUiLang: string;
+  systemLocale: string;
+  installedLangs: string[];
+}
+
+
 
 
 

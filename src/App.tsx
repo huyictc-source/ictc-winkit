@@ -40,13 +40,17 @@ import { NetworkManagerPage } from './pages/NetworkManagerPage';
 import { WinUtilsPage } from './pages/WinUtilsPage';
 import { BrowserBackupPage } from './pages/BrowserBackupPage';
 import { SecurityExpertPage } from './pages/SecurityExpertPage';
+import { WinPeStudioPage } from './pages/WinPeStudioPage';
+import { OsDeployAdminPage } from './pages/OsDeployAdminPage';
 import { LogDrawer } from './components/LogDrawer';
 import { IctcLogo } from './components/IctcLogo';
 
 type TabId =
   | 'dashboard'
   | 'hwtest'
+  | 'winpe'
   | 'install'
+  | 'osdeploy'
   | 'startup'
   | 'security'
   | 'driver'
@@ -70,7 +74,9 @@ interface NavItem {
 const SYSTEM_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Check Cấu Hình', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'hwtest', label: 'Test Phần Cứng (8)', icon: <MonitorCheck className="w-4 h-4" /> },
+  { id: 'winpe', label: 'WinPE & USB Studio', icon: <Sparkles className="w-4 h-4" /> },
   { id: 'install', label: 'Cài Win · ISO · USB', icon: <Disc className="w-4 h-4" /> },
+  { id: 'osdeploy', label: 'Ghost · OS · Tài Khoản', icon: <HardDrive className="w-4 h-4" /> },
   { id: 'startup', label: 'Startup & Gỡ App', icon: <Rocket className="w-4 h-4" /> },
   { id: 'security', label: 'Bảo Mật & Chuyên Gia', icon: <ShieldCheck className="w-4 h-4" /> },
   { id: 'driver', label: 'Driver · BitLocker · EFS', icon: <HardDrive className="w-4 h-4" /> },
@@ -216,7 +222,7 @@ export default function App() {
               ICTC WinKit
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              IT Toolkit Pro · 28 Modules
+              IT Toolkit Pro v1.3 · 35+ Modules
             </div>
           </div>
         </div>
@@ -379,7 +385,11 @@ export default function App() {
             />
           )}
           {activeTab === 'hwtest' && <HardwareTestPage />}
+          {activeTab === 'winpe' && (
+            <WinPeStudioPage sysInfo={sysInfo} onOpenLog={() => setLogOpen(true)} />
+          )}
           {activeTab === 'install' && <InstallBootPage onOpenLog={() => setLogOpen(true)} />}
+          {activeTab === 'osdeploy' && <OsDeployAdminPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'startup' && <UninstallStartupPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'security' && <SecurityExpertPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'driver' && (

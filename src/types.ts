@@ -20,6 +20,7 @@ export type {
   LanHost,
   LanShareStatus,
   LaptopPowerConfig,
+  LocalUserInfo,
   LogMessage,
   NetworkAdapterInfo,
   OdtConfigOptions,
@@ -42,7 +43,10 @@ export type {
   VnCharset,
   WifiProfileInfo,
   WimEditionInfo,
+  WindowsLangInfo,
   WindowsServiceInfo,
+  WinPeBuildOptions,
+  WinPeEnvInfo,
 } from '../electron/shared-types';
 
 declare global {
