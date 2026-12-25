@@ -171,12 +171,21 @@ import {
   setWindowsDisplayLanguage,
 } from './services/os-deploy-admin';
 import {
+  checkIntelRstRequirement,
+  getRemoteClientIds,
+  getVisualDiskMap,
+  runAutoInstallWorkflow,
+  runPreInstallBackup,
+  sendRemoteInfoTelegram,
+} from './services/auto-install';
+import {
   checkForAppUpdates,
   getUpdateState,
   initAutoUpdater,
   installDownloadedUpdate,
 } from './services/updater';
 import {
+  AutoInstallConfig,
   BrowserProfileStatus,
   DesktopIconsState,
   DnsPresetId,
@@ -487,6 +496,22 @@ function registerIpcHandlers() {
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     });
     return res.canceled ? null : res.filePath;
+  });
+  ipcMain.handle('dialog:pickInstallers', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn tệp cài đặt riêng (.exe / .msi)',
+      filters: [{ name: 'Windows Installer', extensions: ['exe', 'msi'] }],
+      properties: ['openFile', 'multiSelections'],
+    });
+    return res.canceled ? [] : res.filePaths;
+  });
+  ipcMain.handle('dialog:pickXml', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn kịch bản Unattend XML ngoài (.xml)',
+      filters: [{ name: 'XML File', extensions: ['xml'] }],
+      properties: ['openFile'],
+    });
+    return res.canceled ? null : res.filePaths[0];
   });
 
   // Office & Vietnamese Font Converter
@@ -817,6 +842,32 @@ function registerIpcHandlers() {
   );
   ipcMain.handle('osdeploy:importApps', async (_e, jsonFile: string) =>
     importWingetAppsList(jsonFile, (text, level) => emitLog('Restore App', text, level))
+  );
+
+  // WSAP-Pro Auto Install Windows Studio
+  ipcMain.handle('autoinstall:diskMap', async () => getVisualDiskMap());
+  ipcMain.handle('autoinstall:checkIrst', async () => checkIntelRstRequirement());
+  ipcMain.handle('autoinstall:run', async (_e, cfg: AutoInstallConfig) =>
+    runAutoInstallWorkflow(cfg, (text, level) => emitLog('Auto Install', text, level))
+  );
+  ipcMain.handle(
+    'autoinstall:preBackup',
+    async (
+      _e,
+      destFolder: string,
+      options: {
+        desktop: boolean;
+        documents: boolean;
+        downloads: boolean;
+        pictures: boolean;
+        drivers: boolean;
+        wifi: boolean;
+      }
+    ) => runPreInstallBackup(destFolder, options, (text, level) => emitLog('Pre-Backup', text, level))
+  );
+  ipcMain.handle('autoinstall:remoteIds', async () => getRemoteClientIds());
+  ipcMain.handle('autoinstall:sendTelegram', async (_e, token: string, chatId: string, msg: string) =>
+    sendRemoteInfoTelegram(token, chatId, msg, (text, level) => emitLog('Remote Handoff', text, level))
   );
 
   // Auto-Updater

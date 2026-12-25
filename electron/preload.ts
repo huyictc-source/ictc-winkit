@@ -4,6 +4,7 @@ import type {
   AdbDeviceInfo,
   AppCatalogItem,
   AppxItem,
+  AutoInstallConfig,
   BatteryHealthInfo,
   BcdEntry,
   BitLockerVolumeInfo,
@@ -16,6 +17,7 @@ import type {
   FirewallProfileStatus,
   HostsEntry,
   InstalledProgram,
+  IrstCheckInfo,
   LanHost,
   LanShareStatus,
   LaptopPowerConfig,
@@ -23,9 +25,11 @@ import type {
   LogMessage,
   NetworkAdapterInfo,
   OdtConfigOptions,
+  PhysicalDiskMapItem,
   PowerEventLogEntry,
   PresetId,
   PrinterInfo,
+  RemoteClientIds,
   RepairTaskInfo,
   SecurityExpertStatus,
   SendToItem,
@@ -114,6 +118,8 @@ const api = {
     pickWim: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickWim'),
     saveFile: (title: string, defaultName: string, ext: string): Promise<string | null> =>
       ipcRenderer.invoke('dialog:saveFile', title, defaultName, ext),
+    pickInstallers: (): Promise<string[]> => ipcRenderer.invoke('dialog:pickInstallers'),
+    pickXml: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickXml'),
   },
   office: {
     convertText: (text: string, from: VnCharset, to: VnCharset): Promise<string> =>
@@ -356,6 +362,26 @@ const api = {
       ipcRenderer.invoke('osdeploy:exportApps', destFile),
     importApps: (jsonFile: string): Promise<ActionResult> =>
       ipcRenderer.invoke('osdeploy:importApps', jsonFile),
+  },
+  autoinstall: {
+    getDiskMap: (): Promise<PhysicalDiskMapItem[]> => ipcRenderer.invoke('autoinstall:diskMap'),
+    checkIrst: (): Promise<IrstCheckInfo> => ipcRenderer.invoke('autoinstall:checkIrst'),
+    run: (cfg: AutoInstallConfig): Promise<ActionResult> =>
+      ipcRenderer.invoke('autoinstall:run', cfg),
+    runPreBackup: (
+      destFolder: string,
+      options: {
+        desktop: boolean;
+        documents: boolean;
+        downloads: boolean;
+        pictures: boolean;
+        drivers: boolean;
+        wifi: boolean;
+      }
+    ): Promise<ActionResult> => ipcRenderer.invoke('autoinstall:preBackup', destFolder, options),
+    getRemoteIds: (): Promise<RemoteClientIds> => ipcRenderer.invoke('autoinstall:remoteIds'),
+    sendTelegram: (token: string, chatId: string, msg: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('autoinstall:sendTelegram', token, chatId, msg),
   },
   updater: {
     getInfo: (): Promise<{

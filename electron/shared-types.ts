@@ -440,6 +440,60 @@ export interface WindowsLangInfo {
   installedLangs: string[];
 }
 
+export interface DiskPartitionItem {
+  partitionNumber: number;
+  driveLetter: string;
+  label: string;
+  fileSystem: string;
+  sizeGB: number;
+  freeGB: number;
+  type: 'efi' | 'windows' | 'data' | 'usb' | 'recovery';
+  isSystem: boolean;
+}
+
+export interface PhysicalDiskMapItem {
+  diskNumber: number;
+  friendlyName: string;
+  busType: string;
+  partitionStyle: string;
+  sizeGB: number;
+  partitions: DiskPartitionItem[];
+}
+
+export interface IrstCheckInfo {
+  needed: boolean;
+  reason: string;
+  controllerName: string;
+}
+
+export interface AutoInstallConfig {
+  mode: 'deploy-partition' | 'export-usb-oem' | 'apply-current-pc';
+  isoPath?: string;
+  editionIndex?: number;
+  targetDrive?: string;
+  exportDir?: string;
+  irstDriverDir?: string;
+  customXmlPath?: string;
+  installOfficeOdt: boolean;
+  wingetIds: string[];
+  enableDotNet35: boolean;
+  customInstallers: string[];
+  removeBloatware: string[];
+  postTweaks: string[];
+  username: string;
+  computerName: string;
+}
+
+export interface RemoteClientIds {
+  hostname: string;
+  ip: string;
+  anydeskId: string;
+  ultraviewerId: string;
+  rustdeskId: string;
+  teamviewerId: string;
+}
+
+
 
 
 

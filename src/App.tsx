@@ -42,11 +42,13 @@ import { BrowserBackupPage } from './pages/BrowserBackupPage';
 import { SecurityExpertPage } from './pages/SecurityExpertPage';
 import { WinPeStudioPage } from './pages/WinPeStudioPage';
 import { OsDeployAdminPage } from './pages/OsDeployAdminPage';
+import { AutoInstallPage } from './pages/AutoInstallPage';
 import { LogDrawer } from './components/LogDrawer';
 import { IctcLogo } from './components/IctcLogo';
 
 type TabId =
   | 'dashboard'
+  | 'autoinstall'
   | 'hwtest'
   | 'winpe'
   | 'install'
@@ -73,6 +75,7 @@ interface NavItem {
 
 const SYSTEM_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Check Cấu Hình', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: 'autoinstall', label: 'Auto Cài Win (WSAP)', icon: <Disc className="w-4 h-4" /> },
   { id: 'hwtest', label: 'Test Phần Cứng (8)', icon: <MonitorCheck className="w-4 h-4" /> },
   { id: 'winpe', label: 'WinPE & USB Studio', icon: <Sparkles className="w-4 h-4" /> },
   { id: 'install', label: 'Cài Win · ISO · USB', icon: <Disc className="w-4 h-4" /> },
@@ -222,7 +225,7 @@ export default function App() {
               ICTC WinKit
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              IT Toolkit Pro v1.3.1 · 35+ Modules
+              IT Toolkit Pro v1.4 · 40+ Modules
             </div>
           </div>
         </div>
@@ -383,6 +386,9 @@ export default function App() {
               onNavigate={(tab) => setActiveTab(tab as TabId)}
               onQuickFixLan={handleQuickFixLan}
             />
+          )}
+          {activeTab === 'autoinstall' && (
+            <AutoInstallPage sysInfo={sysInfo} onOpenLog={() => setLogOpen(true)} />
           )}
           {activeTab === 'hwtest' && <HardwareTestPage />}
           {activeTab === 'winpe' && (
