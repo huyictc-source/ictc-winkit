@@ -1,6 +1,6 @@
 {
   "name": "winkit-ktv",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "ICTC Tech Suite Open Source",
   "description": "ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên Windows All-in-One mã nguồn mở",
   "main": "dist-electron/main.js",
@@ -43,7 +43,7 @@
       "guid": "a7f3c910-4b2e-4d8a-9c11-8e5f2b6a1c30",
       "artifactName": "ICTC-WinKit-Setup-${version}.${ext}",
       "oneClick": false,
-      "perMachine": false,
+      "perMachine": true,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
@@ -57,7 +57,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "ICTC WinKit",
-      "uninstallDisplayName": "ICTC WinKit — Bộ Công Cụ KTV Windows"
+      "uninstallDisplayName": "ICTC WinKit"
     },
     "portable": {
       "artifactName": "ICTC-WinKit-${version}.${ext}"
