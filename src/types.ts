@@ -2,6 +2,8 @@ import type { WinKitApi } from '../electron/preload';
 export type {
   ActionResult,
   AdbDeviceInfo,
+  AndroidDeviceDetail,
+  AndroidPackageItem,
   AppCatalogItem,
   AppxItem,
   AutoInstallConfig,

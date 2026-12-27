@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   ActionResult,
   AdbDeviceInfo,
+  AndroidDeviceDetail,
+  AndroidPackageItem,
   AppCatalogItem,
   AppxItem,
   AutoInstallConfig,
@@ -120,6 +122,7 @@ const api = {
       ipcRenderer.invoke('dialog:saveFile', title, defaultName, ext),
     pickInstallers: (): Promise<string[]> => ipcRenderer.invoke('dialog:pickInstallers'),
     pickXml: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickXml'),
+    pickApks: (): Promise<string[]> => ipcRenderer.invoke('dialog:pickApks'),
   },
   office: {
     convertText: (text: string, from: VnCharset, to: VnCharset): Promise<string> =>
@@ -173,9 +176,21 @@ const api = {
       ipcRenderer.invoke('install:openIsoFolder', driveLetter),
   },
   phone: {
-    checkScrcpy: (): Promise<{ scrcpy: boolean; adb: boolean }> =>
+    checkScrcpy: (): Promise<{ scrcpy: boolean; adb: boolean; fastboot: boolean }> =>
       ipcRenderer.invoke('phone:checkScrcpy'),
     listAdbDevices: (): Promise<AdbDeviceInfo[]> => ipcRenderer.invoke('phone:adbDevices'),
+    inspectDevice: (preferFastboot: boolean, serial?: string): Promise<AndroidDeviceDetail> =>
+      ipcRenderer.invoke('phone:inspectDevice', preferFastboot, serial),
+    reboot: (
+      mode: 'system' | 'recovery' | 'bootloader' | 'fastbootd',
+      serial?: string
+    ): Promise<ActionResult> => ipcRenderer.invoke('phone:reboot', mode, serial),
+    installApks: (apkPaths: string[], serial?: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('phone:installApks', apkPaths, serial),
+    listPackages: (thirdPartyOnly: boolean, serial?: string): Promise<AndroidPackageItem[]> =>
+      ipcRenderer.invoke('phone:listPackages', thirdPartyOnly, serial),
+    uninstallPackage: (pkg: string, serial?: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('phone:uninstallPackage', pkg, serial),
     launchScrcpy: (options: {
       serial?: string;
       turnScreenOff?: boolean;

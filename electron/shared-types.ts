@@ -493,6 +493,30 @@ export interface RemoteClientIds {
   teamviewerId: string;
 }
 
+export interface AndroidDeviceDetail {
+  mode: 'adb' | 'fastboot' | 'none';
+  serial: string;
+  brand: string;
+  model: string;
+  codename: string;
+  board: string;
+  socPlatform: string;
+  androidVersion: string;
+  sdkLevel: string;
+  securityPatch: string;
+  firmwareVersion: string;
+  bootloaderState: string;
+  batteryLevel: string;
+  deviceToken: string;
+  rawOutput: string;
+}
+
+export interface AndroidPackageItem {
+  packageName: string;
+  isThirdParty: boolean;
+}
+
+
 
 
 

@@ -4,21 +4,292 @@ import path from 'path';
 import os from 'os';
 import { clipboard } from 'electron';
 import QRCode from 'qrcode';
-import { runPowerShell, runPowerShellStream, StreamCallback } from '../ps-runner';
-import { ActionResult, AdbDeviceInfo, LanShareStatus } from '../shared-types';
+import { runPowerShell, runPowerShellJson, runPowerShellStream, StreamCallback } from '../ps-runner';
+import {
+  ActionResult,
+  AdbDeviceInfo,
+  AndroidDeviceDetail,
+  AndroidPackageItem,
+  LanShareStatus,
+} from '../shared-types';
 
 // ============================================================
-// 1. SCRCPY & ADB (CHIẾU & ĐIỀU KHIỂN ANDROID 60 FPS)
+// 1. SCRCPY, ADB & FASTBOOT (CHIẾU MÀN HÌNH, CODENAME, TOKEN, APK)
 // ============================================================
 
-export async function checkScrcpyAvailable(): Promise<{ scrcpy: boolean; adb: boolean }> {
-  const [s, a] = await Promise.all([
+export async function checkScrcpyAvailable(): Promise<{
+  scrcpy: boolean;
+  adb: boolean;
+  fastboot: boolean;
+}> {
+  const [s, a, f] = await Promise.all([
     runPowerShell('Get-Command scrcpy -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source'),
     runPowerShell('Get-Command adb -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source'),
+    runPowerShell('Get-Command fastboot -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source'),
   ]);
   return {
     scrcpy: Boolean(s.stdout),
     adb: Boolean(a.stdout),
+    fastboot: Boolean(f.stdout),
+  };
+}
+
+export async function inspectAndroidDevice(
+  preferFastboot: boolean,
+  serial: string | undefined,
+  onLog: StreamCallback
+): Promise<AndroidDeviceDetail> {
+  const safeSerial = serial && /^[A-Za-z0-9._:-]+$/.test(serial) ? serial : '';
+  const adbPrefix = safeSerial ? `adb -s ${safeSerial}` : 'adb';
+  const fbPrefix = safeSerial ? `fastboot -s ${safeSerial}` : 'fastboot';
+
+  onLog(
+    `▶ Đang đọc Tên mã (Codename) & Device Token qua ${preferFastboot ? 'Fastboot' : 'ADB / Fastboot'}...`,
+    'info'
+  );
+
+  const script = `
+    $ErrorActionPreference = 'SilentlyContinue'
+    $preferFb = $${preferFastboot ? 'true' : 'false'}
+
+    function Read-FastbootInfo {
+      $fbDevs = (fastboot devices 2>&1 | Out-String).Trim()
+      if (-not $fbDevs) { return $null }
+      $firstSerial = ($fbDevs -split "\\r?\\n")[0].Split()[0]
+
+      $gvProduct = (${fbPrefix} getvar product 2>&1 | Out-String)
+      $gvVariant = (${fbPrefix} getvar variant 2>&1 | Out-String)
+      $gvUnlocked = (${fbPrefix} getvar unlocked 2>&1 | Out-String)
+      $gvSerial = (${fbPrefix} getvar serialno 2>&1 | Out-String)
+      $gvToken = (${fbPrefix} getvar token 2>&1 | Out-String)
+      $oemToken = (${fbPrefix} oem get_token 2>&1 | Out-String)
+      $oemUnlockData = (${fbPrefix} oem get_unlock_data 2>&1 | Out-String)
+      $oemDevInfo = (${fbPrefix} oem device-info 2>&1 | Out-String)
+
+      $combined = ($gvProduct + "\`n" + $gvVariant + "\`n" + $gvUnlocked + "\`n" + $gvSerial + "\`n" + $gvToken + "\`n" + $oemToken + "\`n" + $oemUnlockData + "\`n" + $oemDevInfo).Trim()
+
+      $codename = ''
+      if ($gvProduct -match 'product:\\s*([^\\r\\n]+)') { $codename = $Matches[1].Trim() }
+      $variant = ''
+      if ($gvVariant -match 'variant:\\s*([^\\r\\n]+)') { $variant = $Matches[1].Trim() }
+      $unlocked = 'Không xác định'
+      if ($gvUnlocked -match 'unlocked:\\s*(yes|true)') { $unlocked = 'Đã mở khóa (Unlocked)' }
+      elseif ($gvUnlocked -match 'unlocked:\\s*(no|false)') { $unlocked = 'Đang khóa (Locked)' }
+      elseif ($oemDevInfo -match 'Device unlocked:\\s*true') { $unlocked = 'Đã mở khóa (Unlocked)' }
+      elseif ($oemDevInfo -match 'Device unlocked:\\s*false') { $unlocked = 'Đang khóa (Locked)' }
+
+      $tokenVal = ''
+      if ($gvToken -match 'token:\\s*([A-Za-z0-9+/=_-]{8,})') { $tokenVal = $Matches[1].Trim() }
+      elseif ($oemToken -match 'token[^:]*:\\s*([A-Za-z0-9+/=_-]{8,})') { $tokenVal = $Matches[1].Trim() }
+      elseif ($oemUnlockData -match '([0-9A-Fa-f]{12,}#[0-9A-Fa-f#]+)') { $tokenVal = $Matches[1].Trim() }
+      elseif ($oemToken -match '([0-9A-Fa-f]{16,})') { $tokenVal = $Matches[1].Trim() }
+
+      return [PSCustomObject]@{
+        mode = 'fastboot'
+        serial = $firstSerial
+        brand = 'Fastboot Device'
+        model = if ($variant) { $variant } else { $codename }
+        codename = if ($codename) { $codename } else { 'Không rõ' }
+        board = $variant
+        socPlatform = 'Fastboot Mode'
+        androidVersion = 'N/A (Fastboot)'
+        sdkLevel = ''
+        securityPatch = ''
+        firmwareVersion = ''
+        bootloaderState = $unlocked
+        batteryLevel = ''
+        deviceToken = if ($tokenVal) { $tokenVal } else { 'Không hỗ trợ hoặc cần lệnh hãng (xem Raw Log)' }
+        rawOutput = $combined
+      }
+    }
+
+    function Read-AdbInfo {
+      $devs = (adb devices 2>&1 | Out-String)
+      if ($devs -notmatch '\\tdevice') { return $null }
+      function gp($k) { return ((${adbPrefix} shell getprop $k 2>$null) | Out-String).Trim() }
+
+      $brand = gp 'ro.product.brand'
+      $mfg = gp 'ro.product.manufacturer'
+      $model = gp 'ro.product.marketname'
+      if (-not $model) { $model = gp 'ro.product.model' }
+      $codename = gp 'ro.product.device'
+      if (-not $codename) { $codename = gp 'ro.build.product' }
+      $board = gp 'ro.product.board'
+      $soc = gp 'ro.board.platform'
+      $ver = gp 'ro.build.version.release'
+      $sdk = gp 'ro.build.version.sdk'
+      $patch = gp 'ro.build.version.security_patch'
+      $fw = gp 'ro.miui.ui.version.name'
+      if (-not $fw) { $fw = gp 'ro.build.display.id' }
+      $locked = gp 'ro.boot.flash.locked'
+      $vbs = gp 'ro.boot.verifiedbootstate'
+      $blState = if ($locked -eq '0' -or $vbs -eq 'orange') { 'Đã mở khóa (Unlocked)' } elseif ($locked -eq '1' -or $vbs -eq 'green') { 'Đang khóa (Locked)' } else { "flash.locked=$locked / vbs=$vbs" }
+
+      $ser = gp 'ro.boot.serialno'
+      if (-not $ser) { $ser = gp 'ro.serialno' }
+      $tok = gp 'ro.boot.cpuid'
+      if (-not $tok) { $tok = gp 'ro.ril.oem.sno' }
+      if (-not $tok) { $tok = $ser }
+
+      $batRaw = (${adbPrefix} shell dumpsys battery 2>$null | Out-String)
+      $bat = ''
+      if ($batRaw -match 'level:\\s*(\\d+)') { $bat = "$($Matches[1])%" }
+
+      $rawSummary = "Brand: $brand ($mfg)\`nModel: $model\`nCodename (ro.product.device): $codename\`nBoard: $board\`nPlatform/SoC: $soc\`nSerial/Token: $tok\`nBootloader: $blState\`nAndroid: $ver (SDK $sdk)\`nSecurity Patch: $patch\`nFirmware: $fw"
+
+      return [PSCustomObject]@{
+        mode = 'adb'
+        serial = $ser
+        brand = if ($brand) { $brand } else { $mfg }
+        model = $model
+        codename = $codename
+        board = $board
+        socPlatform = $soc
+        androidVersion = $ver
+        sdkLevel = $sdk
+        securityPatch = $patch
+        firmwareVersion = $fw
+        bootloaderState = $blState
+        batteryLevel = $bat
+        deviceToken = $tok
+        rawOutput = $rawSummary
+      }
+    }
+
+    $res = $null
+    if ($preferFb) {
+      $res = Read-FastbootInfo
+      if (-not $res) { $res = Read-AdbInfo }
+    } else {
+      $res = Read-AdbInfo
+      if (-not $res) { $res = Read-FastbootInfo }
+    }
+
+    if (-not $res) {
+      [PSCustomObject]@{
+        mode = 'none'; serial = ''; brand = ''; model = ''; codename = ''; board = '';
+        socPlatform = ''; androidVersion = ''; sdkLevel = ''; securityPatch = '';
+        firmwareVersion = ''; bootloaderState = ''; batteryLevel = ''; deviceToken = '';
+        rawOutput = 'Không phát hiện thiết bị ADB hoặc Fastboot nào đang kết nối.'
+      } | ConvertTo-Json -Compress
+    } else {
+      $res | ConvertTo-Json -Compress
+    }
+  `;
+
+  try {
+    const info = await runPowerShellJson<AndroidDeviceDetail>(script, 25000);
+    if (info.mode !== 'none') {
+      onLog(
+        `✓ Phát hiện thiết bị (${info.mode.toUpperCase()}): ${info.brand} ${info.model} | Codename: ${info.codename} | Token/Serial: ${info.deviceToken}`,
+        'success'
+      );
+    } else {
+      onLog('Chưa thấy thiết bị Android ở chế độ ADB hoặc Fastboot.', 'warn');
+    }
+    return info;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    onLog(`✗ Lỗi đọc thông tin thiết bị: ${msg}`, 'error');
+    return {
+      mode: 'none',
+      serial: '',
+      brand: '',
+      model: '',
+      codename: '',
+      board: '',
+      socPlatform: '',
+      androidVersion: '',
+      sdkLevel: '',
+      securityPatch: '',
+      firmwareVersion: '',
+      bootloaderState: '',
+      batteryLevel: '',
+      deviceToken: '',
+      rawOutput: msg,
+    };
+  }
+}
+
+export async function rebootAndroidMode(
+  mode: 'system' | 'recovery' | 'bootloader' | 'fastbootd',
+  serial: string | undefined,
+  onLog: StreamCallback
+): Promise<ActionResult> {
+  const safeSerial = serial && /^[A-Za-z0-9._:-]+$/.test(serial) ? serial : '';
+  const adbP = safeSerial ? `adb -s ${safeSerial}` : 'adb';
+  const fbP = safeSerial ? `fastboot -s ${safeSerial}` : 'fastboot';
+  onLog(`▶ Đang gửi lệnh khởi động lại thiết bị sang chế độ: ${mode.toUpperCase()}...`, 'info');
+  const script =
+    mode === 'system'
+      ? `${adbP} reboot 2>$null; if ($LASTEXITCODE -ne 0) { ${fbP} reboot }`
+      : mode === 'recovery'
+      ? `${adbP} reboot recovery`
+      : mode === 'fastbootd'
+      ? `${adbP} reboot fastboot 2>$null; if ($LASTEXITCODE -ne 0) { ${fbP} reboot fastboot }`
+      : `${adbP} reboot bootloader 2>$null; if ($LASTEXITCODE -ne 0) { ${fbP} reboot-bootloader }`;
+  const { exitCode } = await runPowerShellStream(script, onLog);
+  return {
+    ok: exitCode === 0,
+    message: exitCode === 0 ? `Đã gửi lệnh khởi động lại sang ${mode}.` : 'Không thể gửi lệnh khởi động lại.',
+  };
+}
+
+export async function installApkFiles(
+  apkPaths: string[],
+  serial: string | undefined,
+  onLog: StreamCallback
+): Promise<ActionResult> {
+  const valid = apkPaths.filter((p) => p && fs.existsSync(p) && p.toLowerCase().endsWith('.apk'));
+  if (valid.length === 0) return { ok: false, message: 'Chưa chọn tệp .apk hợp lệ.' };
+  const safeSerial = serial && /^[A-Za-z0-9._:-]+$/.test(serial) ? `-s ${serial}` : '';
+  let okCount = 0;
+  for (let i = 0; i < valid.length; i++) {
+    const p = valid[i];
+    onLog(`[${i + 1}/${valid.length}] Đang cài APK: ${path.basename(p)}...`, 'info');
+    const safePath = p.replace(/'/g, "''");
+    const { exitCode } = await runPowerShellStream(`adb ${safeSerial} install -r '${safePath}'`, onLog);
+    if (exitCode === 0) okCount++;
+  }
+  return {
+    ok: okCount === valid.length,
+    message: `Đã cài xong ${okCount}/${valid.length} tệp APK.`,
+  };
+}
+
+export async function listAndroidPackages(
+  serial: string | undefined,
+  thirdPartyOnly: boolean
+): Promise<AndroidPackageItem[]> {
+  const safeSerial = serial && /^[A-Za-z0-9._:-]+$/.test(serial) ? `-s ${serial}` : '';
+  const flag = thirdPartyOnly ? '-3' : '';
+  const res = await runPowerShell(`adb ${safeSerial} shell pm list packages ${flag} 2>$null`, 20000);
+  if (!res.stdout) return [];
+  return res.stdout
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^package:/, '').trim())
+    .filter(Boolean)
+    .sort()
+    .map((packageName) => ({ packageName, isThirdParty: thirdPartyOnly }));
+}
+
+export async function uninstallAndroidPackage(
+  packageName: string,
+  serial: string | undefined,
+  onLog: StreamCallback
+): Promise<ActionResult> {
+  if (!/^[a-zA-Z0-9._-]+$/.test(packageName)) {
+    return { ok: false, message: 'Tên gói ứng dụng không hợp lệ.' };
+  }
+  const safeSerial = serial && /^[A-Za-z0-9._:-]+$/.test(serial) ? `-s ${serial}` : '';
+  onLog(`▶ Đang gỡ gói ${packageName} (cho User 0)...`, 'info');
+  const { exitCode } = await runPowerShellStream(
+    `adb ${safeSerial} shell pm uninstall -k --user 0 ${packageName}`,
+    onLog
+  );
+  return {
+    ok: exitCode === 0,
+    message: exitCode === 0 ? `Đã gỡ gói ${packageName}.` : `Không thể gỡ gói ${packageName}.`,
   };
 }
 

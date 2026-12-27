@@ -225,7 +225,7 @@ export default function App() {
               ICTC WinKit
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              IT Toolkit Pro v1.4 · 40+ Modules
+              IT Toolkit Pro v1.5 · 40+ Modules
             </div>
           </div>
         </div>

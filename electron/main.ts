@@ -71,11 +71,16 @@ import {
   checkScrcpyAvailable,
   connectAdbWifi,
   getLanShareStatus,
+  inspectAndroidDevice,
+  installApkFiles,
   launchScrcpy,
   listAdbDevices,
+  listAndroidPackages,
+  rebootAndroidMode,
   removeSharedFile,
   startLanShareServer,
   stopLanShareServer,
+  uninstallAndroidPackage,
 } from './services/phone-link';
 import {
   applyDnsPreset,
@@ -513,6 +518,14 @@ function registerIpcHandlers() {
     });
     return res.canceled ? null : res.filePaths[0];
   });
+  ipcMain.handle('dialog:pickApks', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Chọn tệp ứng dụng Android (.apk)',
+      filters: [{ name: 'Android APK', extensions: ['apk'] }],
+      properties: ['openFile', 'multiSelections'],
+    });
+    return res.canceled ? [] : res.filePaths;
+  });
 
   // Office & Vietnamese Font Converter
   ipcMain.handle('office:convertText', async (_e, text: string, from: VnCharset, to: VnCharset) =>
@@ -601,6 +614,23 @@ function registerIpcHandlers() {
   );
   ipcMain.handle('phone:lanAddFile', async (_e, filePath: string) => addSharedFile(filePath));
   ipcMain.handle('phone:lanRemoveFile', async (_e, id: string) => removeSharedFile(id));
+  ipcMain.handle('phone:inspectDevice', async (_e, preferFastboot: boolean, serial?: string) =>
+    inspectAndroidDevice(preferFastboot, serial, (text, level) => emitLog('Android', text, level))
+  );
+  ipcMain.handle(
+    'phone:reboot',
+    async (_e, mode: 'system' | 'recovery' | 'bootloader' | 'fastbootd', serial?: string) =>
+      rebootAndroidMode(mode, serial, (text, level) => emitLog('Android', text, level))
+  );
+  ipcMain.handle('phone:installApks', async (_e, apkPaths: string[], serial?: string) =>
+    installApkFiles(apkPaths, serial, (text, level) => emitLog('Android APK', text, level))
+  );
+  ipcMain.handle('phone:listPackages', async (_e, thirdPartyOnly: boolean, serial?: string) =>
+    listAndroidPackages(serial, thirdPartyOnly)
+  );
+  ipcMain.handle('phone:uninstallPackage', async (_e, pkg: string, serial?: string) =>
+    uninstallAndroidPackage(pkg, serial, (text, level) => emitLog('Android Debloat', text, level))
+  );
 
   // SysPro (Wi-Fi, DNS, Bloatware, Startup)
   ipcMain.handle('syspro:wifi', async () => getSavedWifiProfiles());
