@@ -21,6 +21,7 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
   const [bitlocker, setBitlocker] = useState<BitLockerVolumeInfo[]>([]);
   const [smartDisks, setSmartDisks] = useState<SmartDiskInfo[]>([]);
   const [selectedDrive, setSelectedDrive] = useState('');
+  const [essentialOnly, setEssentialOnly] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -52,7 +53,7 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
     setStatusMsg('');
     onOpenLog();
     try {
-      const res = await window.winkit.driver.backup(folder);
+      const res = await window.winkit.driver.backup(folder, essentialOnly);
       setStatusMsg(res.message);
     } finally {
       setBusy(false);
@@ -148,6 +149,14 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
           <p className="text-xs text-slate-500">
             Xuất toàn bộ Driver đang hoạt động tốt trên máy trước khi cài lại Windows và nạp lại hàng loạt qua `pnputil`.
           </p>
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={essentialOnly}
+              onChange={(e) => setEssentialOnly(e.target.checked)}
+            />
+            Chỉ lưu Driver thiết yếu (LAN, Wi-Fi, Chipset, NVMe, USB — bỏ qua VGA/Audio nặng)
+          </label>
           <div className="flex flex-wrap gap-2.5 pt-1">
             <button
               onClick={handleBackupDrivers}
@@ -292,13 +301,32 @@ export const DriverDiskPage: React.FC<DriverDiskPageProps> = ({ volumes, onOpenL
                     </div>
                   </div>
                   {isEncrypted ? (
-                    <button
-                      onClick={() => handleDisableBitLocker(b.mountPoint)}
-                      disabled={busy}
-                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
-                    >
-                      Tắt BitLocker
-                    </button>
+                    <div className="flex flex-col gap-1.5">
+                      <button
+                        onClick={async () => {
+                          onOpenLog();
+                          const r = await window.winkit.driver.getBitLockerKey(b.mountPoint);
+                          setStatusMsg(r.message);
+                          if (r.ok && r.recoveryKey) {
+                            await window.winkit.app.saveTextFile(
+                              `BitLocker_Key_${b.mountPoint.replace(':', '')}.txt`,
+                              `BitLocker Recovery Key (${b.mountPoint})\r\nKey: ${r.recoveryKey}\r\nDate: ${new Date().toLocaleString('vi-VN')}\r\n`
+                            );
+                          }
+                        }}
+                        disabled={busy}
+                        className="px-3 py-1 rounded-lg bg-[#0052CC] hover:bg-[#0043A8] text-white text-[11px] font-semibold"
+                      >
+                        Lưu Recovery Key
+                      </button>
+                      <button
+                        onClick={() => handleDisableBitLocker(b.mountPoint)}
+                        disabled={busy}
+                        className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold"
+                      >
+                        Tắt BitLocker
+                      </button>
+                    </div>
                   ) : (
                     <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
                       Đã tắt

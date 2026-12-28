@@ -355,9 +355,21 @@ export async function runAutoInstallWorkflow(
   fs.writeFileSync(path.join(pantherDir, 'unattend.xml'), xml, 'utf8');
   writePostInstallBundle(path.join(`${drive}\\`, 'Windows', 'Setup', 'Scripts'), cfg, onLog);
 
-  // [4/4] Write Bootloader
-  onLog(`▶ [4/4] Ghi mã khởi động UEFI + Legacy cho ${drive}\\...`, 'info');
-  await runPowerShellStream(`bcdboot ${drive}\\Windows /s ${drive} /f ALL`, onLog);
+  // [4/4] Write Bootloader + UEFI Fallback bootx64.efi sync
+  onLog(`▶ [4/4] Ghi mã khởi động UEFI + Legacy & đồng bộ \\EFI\\Boot\\bootx64.efi cho ${drive}\\...`, 'info');
+  await runPowerShellStream(
+    `
+      bcdboot ${drive}\\Windows /s ${drive} /f ALL
+      $mgfw = '${drive}\\EFI\\Microsoft\\Boot\\bootmgfw.efi'
+      $fbDir = '${drive}\\EFI\\Boot'
+      if (Test-Path $mgfw) {
+        New-Item -Path $fbDir -ItemType Directory -Force | Out-Null
+        Copy-Item -Path $mgfw -Destination (Join-Path $fbDir 'bootx64.efi') -Force -ErrorAction SilentlyContinue
+        Write-Output '✓ Đã đồng bộ bootloader dự phòng \\EFI\\Boot\\bootx64.efi.'
+      }
+    `,
+    onLog
+  );
   onLog(`✓ Hoàn tất cài đặt Windows tự động lên ${drive}\\!`, 'success');
   return { ok: true, message: `Đã hoàn tất cài đặt Windows tự động sang ổ ${drive}\\!` };
 }

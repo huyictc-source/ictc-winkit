@@ -516,6 +516,20 @@ export interface AndroidPackageItem {
   isThirdParty: boolean;
 }
 
+export interface KbHotfixItem {
+  hotFixId: string;
+  description: string;
+  installedOn: string;
+}
+
+export interface WindowsUpdateStatus {
+  serviceStatus: string;
+  startType: string;
+  pausedUntil: string;
+  hotfixes: KbHotfixItem[];
+}
+
+
 
 
 

@@ -43,6 +43,7 @@ import { SecurityExpertPage } from './pages/SecurityExpertPage';
 import { WinPeStudioPage } from './pages/WinPeStudioPage';
 import { OsDeployAdminPage } from './pages/OsDeployAdminPage';
 import { AutoInstallPage } from './pages/AutoInstallPage';
+import { WindowsUpdateRemovalPage } from './pages/WindowsUpdateRemovalPage';
 import { LogDrawer } from './components/LogDrawer';
 import { IctcLogo } from './components/IctcLogo';
 
@@ -60,6 +61,7 @@ type TabId =
   | 'netmgr'
   | 'syspro'
   | 'winutils'
+  | 'winupd'
   | 'cleaner'
   | 'tweaks'
   | 'phone'
@@ -93,6 +95,7 @@ const NETWORK_NAV: NavItem[] = [
 
 const UTILS_NAV: NavItem[] = [
   { id: 'winutils', label: 'Tiện Ích Win & Log', icon: <Cog className="w-4 h-4" /> },
+  { id: 'winupd', label: 'Win Update & Gỡ Sâu', icon: <RefreshCw className="w-4 h-4" /> },
   { id: 'cleaner', label: 'Dọn Rác & Ổ Đĩa', icon: <Trash2 className="w-4 h-4" /> },
   { id: 'tweaks', label: 'Tối Ưu & Preset', icon: <Sliders className="w-4 h-4" /> },
   { id: 'phone', label: 'Liên Kết Điện Thoại', icon: <Smartphone className="w-4 h-4" /> },
@@ -225,7 +228,7 @@ export default function App() {
               ICTC WinKit
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              IT Toolkit Pro v1.5 · 40+ Modules
+              IT Toolkit Pro v1.6 · 45+ Modules
             </div>
           </div>
         </div>
@@ -405,6 +408,7 @@ export default function App() {
           {activeTab === 'netmgr' && <NetworkManagerPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'syspro' && <SysProPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'winutils' && <WinUtilsPage onOpenLog={() => setLogOpen(true)} />}
+          {activeTab === 'winupd' && <WindowsUpdateRemovalPage onOpenLog={() => setLogOpen(true)} />}
           {activeTab === 'cleaner' && (
             <CleanerPage volumes={sysInfo?.volumes ?? []} onOpenLog={() => setLogOpen(true)} />
           )}

@@ -54,6 +54,7 @@ import {
   backupDrivers,
   cleanShortcutVirus,
   disableBitLocker,
+  getBitLockerRecoveryKey,
   getSmartDiskHealth,
   listBitLockerVolumes,
   restoreDrivers,
@@ -183,6 +184,14 @@ import {
   runPreInstallBackup,
   sendRemoteInfoTelegram,
 } from './services/auto-install';
+import {
+  debloatEdgeBackground,
+  getWindowsUpdateStatus,
+  pauseWindowsUpdate,
+  removeOneDriveCompletely,
+  toggleCopilotAndRecall,
+  uninstallKbHotfix,
+} from './services/update-removal';
 import {
   checkForAppUpdates,
   getUpdateState,
@@ -556,8 +565,8 @@ function registerIpcHandlers() {
   );
 
   // Driver, BitLocker, EFS, SMART & Shortcut Virus
-  ipcMain.handle('driver:backup', async (_e, destFolder: string) =>
-    backupDrivers(destFolder, (text, level) => emitLog('Driver', text, level))
+  ipcMain.handle('driver:backup', async (_e, destFolder: string, essentialOnly = false) =>
+    backupDrivers(destFolder, (text, level) => emitLog('Driver', text, level), essentialOnly)
   );
   ipcMain.handle('driver:restore', async (_e, sourceFolder: string) =>
     restoreDrivers(sourceFolder, (text, level) => emitLog('Driver', text, level))
@@ -565,6 +574,9 @@ function registerIpcHandlers() {
   ipcMain.handle('driver:listBitLocker', async () => listBitLockerVolumes());
   ipcMain.handle('driver:disableBitLocker', async (_e, mountPoint: string) =>
     disableBitLocker(mountPoint, (text, level) => emitLog('BitLocker', text, level))
+  );
+  ipcMain.handle('driver:bitlockerKey', async (_e, mountPoint: string) =>
+    getBitLockerRecoveryKey(mountPoint, (text, level) => emitLog('BitLocker', text, level))
   );
   ipcMain.handle('driver:decryptEfs', async (_e, folder: string) =>
     decryptEfsFolder(folder, (text, level) => emitLog('EFS', text, level))
@@ -898,6 +910,24 @@ function registerIpcHandlers() {
   ipcMain.handle('autoinstall:remoteIds', async () => getRemoteClientIds());
   ipcMain.handle('autoinstall:sendTelegram', async (_e, token: string, chatId: string, msg: string) =>
     sendRemoteInfoTelegram(token, chatId, msg, (text, level) => emitLog('Remote Handoff', text, level))
+  );
+
+  // Windows Update Manager & Deep Removal (OneDrive, Copilot, Edge)
+  ipcMain.handle('winupd:status', async () => getWindowsUpdateStatus());
+  ipcMain.handle('winupd:pause', async (_e, days: number) =>
+    pauseWindowsUpdate(days, (text, level) => emitLog('Windows Update', text, level))
+  );
+  ipcMain.handle('winupd:uninstallKb', async (_e, kbId: string) =>
+    uninstallKbHotfix(kbId, (text, level) => emitLog('KB Hotfix', text, level))
+  );
+  ipcMain.handle('winupd:removeOneDrive', async () =>
+    removeOneDriveCompletely((text, level) => emitLog('Deep Removal', text, level))
+  );
+  ipcMain.handle('winupd:toggleCopilot', async (_e, disable: boolean) =>
+    toggleCopilotAndRecall(disable, (text, level) => emitLog('Deep Removal', text, level))
+  );
+  ipcMain.handle('winupd:debloatEdge', async (_e, optimize: boolean) =>
+    debloatEdgeBackground(optimize, (text, level) => emitLog('Deep Removal', text, level))
   );
 
   // Auto-Updater

@@ -48,6 +48,7 @@ import type {
   WimEditionInfo,
   WindowsLangInfo,
   WindowsServiceInfo,
+  WindowsUpdateStatus,
   WinPeBuildOptions,
   WinPeEnvInfo,
 } from './shared-types';
@@ -143,14 +144,18 @@ const api = {
       ipcRenderer.invoke('office:createNd30', targetDir),
   },
   driver: {
-    backup: (destFolder: string): Promise<ActionResult> =>
-      ipcRenderer.invoke('driver:backup', destFolder),
+    backup: (destFolder: string, essentialOnly = false): Promise<ActionResult> =>
+      ipcRenderer.invoke('driver:backup', destFolder, essentialOnly),
     restore: (sourceFolder: string): Promise<ActionResult> =>
       ipcRenderer.invoke('driver:restore', sourceFolder),
     listBitLocker: (): Promise<BitLockerVolumeInfo[]> =>
       ipcRenderer.invoke('driver:listBitLocker'),
     disableBitLocker: (mountPoint: string): Promise<ActionResult> =>
       ipcRenderer.invoke('driver:disableBitLocker', mountPoint),
+    getBitLockerKey: (
+      mountPoint: string
+    ): Promise<{ ok: boolean; recoveryKey: string; message: string }> =>
+      ipcRenderer.invoke('driver:bitlockerKey', mountPoint),
     decryptEfs: (folder: string): Promise<ActionResult> =>
       ipcRenderer.invoke('driver:decryptEfs', folder),
     getSmartHealth: (): Promise<SmartDiskInfo[]> => ipcRenderer.invoke('driver:smartHealth'),
@@ -397,6 +402,17 @@ const api = {
     getRemoteIds: (): Promise<RemoteClientIds> => ipcRenderer.invoke('autoinstall:remoteIds'),
     sendTelegram: (token: string, chatId: string, msg: string): Promise<ActionResult> =>
       ipcRenderer.invoke('autoinstall:sendTelegram', token, chatId, msg),
+  },
+  winupd: {
+    getStatus: (): Promise<WindowsUpdateStatus> => ipcRenderer.invoke('winupd:status'),
+    pause: (days: number): Promise<ActionResult> => ipcRenderer.invoke('winupd:pause', days),
+    uninstallKb: (kbId: string): Promise<ActionResult> =>
+      ipcRenderer.invoke('winupd:uninstallKb', kbId),
+    removeOneDrive: (): Promise<ActionResult> => ipcRenderer.invoke('winupd:removeOneDrive'),
+    toggleCopilot: (disable: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('winupd:toggleCopilot', disable),
+    debloatEdge: (optimize: boolean): Promise<ActionResult> =>
+      ipcRenderer.invoke('winupd:debloatEdge', optimize),
   },
   updater: {
     getInfo: (): Promise<{

@@ -1,6 +1,6 @@
 {
   "name": "winkit-ktv",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "author": "ICTC Tech Suite Open Source",
   "description": "ICTC WinKit — Bộ Công Cụ Kỹ Thuật Viên Windows All-in-One mã nguồn mở",
   "main": "dist-electron/main.js",
@@ -20,7 +20,6 @@
     "appId": "io.ictc.winkit",
     "productName": "ICTC WinKit",
     "afterPack": "scripts/after-pack.js",
-    "afterAllArtifactBuild": "scripts/after-all-artifact-build.js",
     "directories": {
       "output": "release"
     },

@@ -22,6 +22,7 @@ export type {
   HostsEntry,
   InstalledProgram,
   IrstCheckInfo,
+  KbHotfixItem,
   LanHost,
   LanShareStatus,
   LaptopPowerConfig,
@@ -52,6 +53,7 @@ export type {
   WimEditionInfo,
   WindowsLangInfo,
   WindowsServiceInfo,
+  WindowsUpdateStatus,
   WinPeBuildOptions,
   WinPeEnvInfo,
 } from '../electron/shared-types';

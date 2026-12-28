@@ -25,25 +25,80 @@ export interface SmartDiskInfo {
 
 export async function backupDrivers(
   destFolder: string,
-  onLog: StreamCallback
+  onLog: StreamCallback,
+  essentialOnly = false
 ): Promise<ActionResult> {
   if (!destFolder) return { ok: false, message: 'Chưa chọn thư mục lưu Driver.' };
   fs.mkdirSync(destFolder, { recursive: true });
   const safePath = destFolder.replace(/'/g, "''");
-  onLog(`Đang sao lưu toàn bộ Driver bên thứ 3 vào: ${destFolder}...`, 'info');
-  const script = `
-    Export-WindowsDriver -Online -Destination '${safePath}' | Select-Object Driver, ProviderName, ClassName, Version | Format-Table -AutoSize
-    Write-Output "Hoàn tất sao lưu Driver!"
-  `;
+  onLog(
+    essentialOnly
+      ? `Đang sao lưu Driver THIẾT YẾU (LAN/Wi-Fi/Chipset/Storage/USB — bỏ qua VGA nặng) vào: ${destFolder}...`
+      : `Đang sao lưu toàn bộ Driver bên thứ 3 vào: ${destFolder}...`,
+    'info'
+  );
+  const script = essentialOnly
+    ? `
+      $keepClasses = @('Net','System','HDC','SCSIAdapter','USB','HIDClass','Bluetooth','Mouse','Keyboard','MTD','DiskDrive')
+      $all = Export-WindowsDriver -Online -Destination '${safePath}'
+      $removed = 0
+      foreach ($d in $all) {
+        if ($keepClasses -notcontains $d.ClassName) {
+          $folder = Split-Path $d.OriginalFileName -Parent
+          $leaf = Split-Path $folder -Leaf
+          $target = Join-Path '${safePath}' $leaf
+          if (Test-Path $target) {
+            Remove-Item -Path $target -Recurse -Force -ErrorAction SilentlyContinue
+            $removed++
+          }
+        }
+      }
+      Write-Output "Hoàn tất sao lưu Driver thiết yếu (đã lọc bỏ $removed gói VGA/Audio nặng)!"
+    `
+    : `
+      Export-WindowsDriver -Online -Destination '${safePath}' | Select-Object Driver, ProviderName, ClassName, Version | Format-Table -AutoSize
+      Write-Output "Hoàn tất sao lưu Driver!"
+    `;
   const { exitCode } = await runPowerShellStream(script, onLog);
   if (exitCode === 0) {
-    onLog(`✓ Đã sao lưu xong toàn bộ Driver vào ${destFolder}`, 'success');
+    onLog(`✓ Đã sao lưu xong Driver vào ${destFolder}`, 'success');
     return { ok: true, message: `Đã sao lưu Driver vào ${destFolder}.` };
   }
   return {
     ok: false,
     message: 'Sao lưu Driver thất bại (yêu cầu chạy ứng dụng bằng quyền Administrator).',
   };
+}
+
+export async function getBitLockerRecoveryKey(
+  mountPoint: string,
+  onLog: StreamCallback
+): Promise<{ ok: boolean; recoveryKey: string; message: string }> {
+  const mp = mountPoint.trim();
+  if (!/^[A-Za-z]:$/.test(mp)) {
+    return { ok: false, recoveryKey: '', message: 'Tên ổ đĩa không hợp lệ.' };
+  }
+  onLog(`▶ Đang đọc BitLocker Recovery Key cho ổ ${mp}...`, 'info');
+  const script = `
+    $ErrorActionPreference = 'SilentlyContinue'
+    $v = Get-BitLockerVolume -MountPoint '${mp}'
+    $kp = $v.KeyProtector | Where-Object { $_.KeyProtectorType -eq 'RecoveryPassword' } | Select-Object -First 1
+    if ($kp -and $kp.RecoveryPassword) {
+      [PSCustomObject]@{ ok = $true; key = [string]$kp.RecoveryPassword } | ConvertTo-Json -Compress
+    } else {
+      [PSCustomObject]@{ ok = $false; key = '' } | ConvertTo-Json -Compress
+    }
+  `;
+  try {
+    const res = await runPowerShellJson<{ ok: boolean; key: string }>(script, 15000);
+    if (res.ok && res.key) {
+      onLog(`✓ Đã đọc được Recovery Key ổ ${mp}.`, 'success');
+      return { ok: true, recoveryKey: res.key, message: `Recovery Key ổ ${mp}: ${res.key}` };
+    }
+    return { ok: false, recoveryKey: '', message: `Ổ ${mp} không có Recovery Password hoặc chưa bật BitLocker.` };
+  } catch {
+    return { ok: false, recoveryKey: '', message: 'Không thể đọc Recovery Key (cần quyền Administrator).' };
+  }
 }
 
 export async function restoreDrivers(
